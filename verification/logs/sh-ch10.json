@@ -1,0 +1,84 @@
+{
+ "steps": {
+  "year": {
+   "command": "export COMPOSE_FILE=labs/hadoop/compose.yaml COMPOSE_PROFILES=yarn,spark\ndocker exec -e HADOOP_USER_NAME=batch shiosai-spark \\\n  spark-submit /labs/ch10/make_year.py 2>/dev/null\ndocker exec shiosai-client hdfs dfs -du -h /shiosai/marts",
+   "exit": 0,
+   "at": "2026-12-25T18:28:24+09:00",
+   "pages": [
+    {
+     "text": "8.4 K    25.2 K   /shiosai/marts/category_daily_sales\n330.7 M  992.2 M  /shiosai/marts/clicks_year\n3.4 G    10.3 G   /shiosai/marts/clicks_year_json\n406.4 M  1.2 G    /shiosai/marts/revisit"
+    }
+   ]
+  },
+  "slow": {
+   "command": "mkdir -p .lab/ch10\nlabs/ch10/run.sh 0 | tee .lab/ch10/run-0.txt",
+   "exit": 0,
+   "at": "2026-12-25T18:37:14+09:00",
+   "pages": [
+    {
+     "text": "段階 0  全体 34 秒  シャッフル 754 MB  スピル 927 MB  GC 6.0 秒\n  ステージ 0  タスク   3  時間 中央   1.9 最大   1.9 秒  最大のスピル    0 MB\n  ステージ 1  タスク  29  時間 中央   3.4 最大   4.4 秒  最大のスピル    0 MB\n  ステージ 3  タスク  12  時間 中央   8.8 最大  19.0 秒  最大のスピル  305 MB\n行数 20,099,936  前に見た記録がある行 17,443,107  平均 2,328,354 秒\n記録 application_1798188752243_0051"
+    }
+   ]
+  },
+  "gc": {
+   "command": "sleep 10\nlabs/ch10/gc.py $(awk '/^記録/ {print $2}' .lab/ch10/run-0.txt)",
+   "exit": 0,
+   "at": "2026-12-25T18:34:54+09:00",
+   "pages": [
+    {
+     "text": "000002  止まった回数 223  合計 0.84 秒  最長 24 ミリ秒  ヒープ 最大  893MB\n000003  止まった回数 218  合計 0.84 秒  最長 16 ミリ秒  ヒープ 最大  965MB\n000004  止まった回数 273  合計 1.00 秒  最長 20 ミリ秒  ヒープ 最大  953MB"
+    }
+   ]
+  },
+  "install": {
+   "command": "V=4.6\nU=https://github.com/async-profiler/async-profiler/releases/download\ncurl -sL -o .lab/ch10/ap.tgz $U/v$V/async-profiler-$V-linux-x64.tar.gz\ndocker exec shiosai-nm1 mkdir -p /tmp/ap\ndocker exec -i shiosai-nm1 tar xz -C /tmp/ap --strip-components=1 \\\n  < .lab/ch10/ap.tgz\ndocker exec shiosai-nm1 /tmp/ap/bin/asprof --version",
+   "exit": 0,
+   "at": "2026-12-25T18:37:15+09:00",
+   "pages": [
+    {
+     "text": "Async-profiler 4.6 built on Oct 12 2026"
+    }
+   ]
+  },
+  "profile": {
+   "command": "labs/ch10/profile.sh 0\nlabs/ch10/flame.py 0",
+   "exit": 0,
+   "at": "2026-12-25T18:30:24+09:00",
+   "pages": [
+    {
+     "text": "段階 0   処理\n 27.5%   JIT（動かしながらの機械語への翻訳）\n  5.9%   GC\n 20.5%   JSON を読む\n  0.0%   Parquet を読む\n  7.6%   並べ替えとスピル\n 12.7%   シャッフルの書き込み\n 11.1%   Parquet を書く\n 14.6%   そのほか"
+    }
+   ]
+  },
+  "heap": {
+   "command": "cat .lab/ch10/heap-0.txt",
+   "exit": 0,
+   "at": "2026-12-25T18:30:24+09:00",
+   "pages": [
+    {
+     "text": " num     #instances         #bytes  class name (module)\n-------------------------------------------------------\n   1:           916      487694344  [J (java.base@17.0.21)\n   2:        245032       85225792  [B (java.base@17.0.21)\n   3:        114124        5477952  org.apache.spark.unsafe.types.UTF8String\n   4:          8509        4779432  [I (java.base@17.0.21)\n   5:        156597        3758328  java.lang.String (java.base@17.0.21)\n   6:         86374        2763968  java.util.concurrent.ConcurrentHashMap$Node (java.base@17.0.21)"
+    }
+   ]
+  },
+  "fixes": {
+   "command": "for n in 1 2 3 4; do\n  labs/ch10/run.sh $n | grep -vE \"タスク   3 |^記録\"\ndone",
+   "exit": 0,
+   "at": "2026-12-25T18:43:39+09:00",
+   "pages": [
+    {
+     "text": "段階 1  全体 33 秒  シャッフル 733 MB  スピル 648 MB  GC 5.8 秒\n  ステージ 1  タスク  29  時間 中央   3.5 最大   4.7 秒  最大のスピル    0 MB\n  ステージ 3  タスク  13  時間 中央  11.2 最大  11.2 秒  最大のスピル   59 MB\n行数 20,099,936  前に見た記録がある行 17,443,107  平均 2,328,354 秒\n段階 2  全体 30 秒  シャッフル 733 MB  スピル 21 MB  GC 7.1 秒\n  ステージ 1  タスク  29  時間 中央   3.5 最大   4.3 秒  最大のスピル    0 MB\n  ステージ 3  タスク  52  時間 中央   1.9 最大   4.3 秒  最大のスピル   16 MB\n行数 20,099,936  前に見た記録がある行 17,443,107  平均 2,328,354 秒\n段階 3  全体 35 秒  シャッフル 540 MB  スピル 0 MB  GC 7.3 秒\n  ステージ 2  タスク  29  時間 中央   3.1 最大   4.4 秒  最大のスピル    0 MB\n  ステージ 4  タスク  41  時間 中央   4.4 最大   8.5 秒  最大のスピル    0 MB\n行数 20,099,936  前に見た記録がある行 17,443,107  平均 2,328,354 秒\n段階 4  全体 20 秒  シャッフル 539 MB  スピル 0 MB  GC 4.6 秒\n  ステージ 3  タスク  10  時間 中央   3.4 最大   3.7 秒  最大のスピル    0 MB\n  ステージ 5  タスク  41  時間 中央   2.2 最大   4.2 秒  最大のスピル    0 MB\n行数 20,099,936  前に見た記録がある行 17,443,107  平均 2,328,354 秒"
+    }
+   ]
+  },
+  "after": {
+   "command": "labs/ch10/profile.sh 4\nlabs/ch10/flame.py 0 4",
+   "exit": 0,
+   "at": "2026-12-25T18:34:06+09:00",
+   "pages": [
+    {
+     "text": "段階 0  段階 4   処理\n 27.5%   38.0%   JIT（動かしながらの機械語への翻訳）\n  5.9%    9.3%   GC\n 20.5%    0.0%   JSON を読む\n  0.0%    2.4%   Parquet を読む\n  7.6%    6.3%   並べ替えとスピル\n 12.7%    5.2%   シャッフルの書き込み\n 11.1%   19.6%   Parquet を書く\n 14.6%   19.3%   そのほか"
+    }
+   ]
+  }
+ }
+}
