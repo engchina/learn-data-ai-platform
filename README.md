@@ -20,4 +20,4 @@ Linux（Windows では WSL2）の上の Docker と Kubernetes（kind）を使い
 
 ## 目次
 
-章立ての案は [design/01-章立て.md](design/01-章立て.md) にあります。
+章立ては [design/01-章立て.md](design/01-章立て.md) にあります。

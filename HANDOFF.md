@@ -27,8 +27,9 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 | 形式 | 日文，step by step，边做边学 |
 | 规则 | 沿用 learn-oracle-graph 的写作和截图要求 |
 | 对象存储 | 用 RustFS，不用 MinIO |
+| 篇幅 | 9 部 55 章，一册，章节按 `design/01` 的方案 |
 
-除此之外（书名、9 部 55 章、题材「しおさいマーケット」、只用本机、版本组合等）都是 Claude 的方案，tom 还没有确认。
+除此之外（书名、题材「しおさいマーケット」、只用本机、版本组合等）都是 Claude 的方案，tom 还没有确认。
 
 ## 调研得到的结论
 
@@ -39,8 +40,8 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 
 ## 下一步（按顺序）
 
-1. 请 tom 确认 `design/07-未決事項.md` 的「著者に決めてもらうこと」，至少先定 1〜3（分量、环境、WSL2 内存）。
-2. 按结论修改 `design/01` 和 `design/08`。改了部的名称或数量，还要改 `tools/publish.py` 和 `tools/make_skeleton.py`。
+1. 请 tom 确认 `design/07-未決事項.md` 的「著者に決めてもらうこと」，至少先定 1〜2（环境、WSL2 内存）。tom 说过这两项另定。
+2. 章节数量已定。如果环境的结论影响了某些 Step，修改 `design/01` 和 `design/08`。改了部的名称，还要改 `tools/publish.py` 和 `tools/make_skeleton.py`。
 3. 在实机上打通 `design/03` 第 4 节第 2 项的一条纵线：Kafka → Flink → Iceberg（Polaris + RustFS）→ Spark。**通过之前不要写第3部以后的正文**，不通就先改版本表。
 4. 运行 `python tools/make_skeleton.py` 生成骨架。已有的章节不会被覆盖。
 5. 定数据细节，写 `data/generate.py` 和 `answers.json`。
