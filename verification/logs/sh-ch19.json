@@ -1,0 +1,104 @@
+{
+ "steps": {
+  "operator": {
+   "command": "kubectl create namespace kafka\nhelm install strimzi oci://quay.io/strimzi-helm/strimzi-kafka-operator \\\n  --version 1.4.0 -n kafka 2>/dev/null | grep STATUS\nkubectl -n kafka rollout status deploy/strimzi-cluster-operator \\\n  --timeout=5m | tail -1\nkubectl api-resources --api-group=kafka.strimzi.io -o name",
+   "exit": 0,
+   "at": "2026-12-26T01:35:11+09:00",
+   "pages": [
+    {
+     "text": "namespace/kafka created\nSTATUS: deployed\ndeployment \"strimzi-cluster-operator\" successfully rolled out\nkafkabridges.kafka.strimzi.io\nkafkaconnectors.kafka.strimzi.io\nkafkaconnects.kafka.strimzi.io\nkafkamirrormaker2s.kafka.strimzi.io\nkafkanodepools.kafka.strimzi.io\nkafkarebalances.kafka.strimzi.io\nkafkas.kafka.strimzi.io\nkafkatopics.kafka.strimzi.io\nkafkausers.kafka.strimzi.io"
+    }
+   ]
+  },
+  "declare": {
+   "command": "sed -n '/name: broker/,/size:/p' labs/kafka/cluster.yaml",
+   "exit": 0,
+   "at": "2026-12-26T01:37:24+09:00",
+   "pages": [
+    {
+     "text": "  name: broker\n  labels: {strimzi.io/cluster: shiosai-kafka}\nspec:\n  replicas: 3\n  roles: [broker]\n  resources:\n    requests: {cpu: 500m, memory: 2Gi}\n    limits: {memory: 2Gi}\n  jvmOptions: {-Xms: 1g, -Xmx: 1g}\n  storage:\n    type: jbod\n    volumes:\n      - {id: 0, type: persistent-claim, size: 20Gi, kraftMetadata: shared}"
+    }
+   ]
+  },
+  "cluster": {
+   "command": "kubectl -n kafka apply -f labs/kafka/cluster.yaml\nkubectl -n kafka wait kafka/shiosai-kafka --for=condition=Ready \\\n  --timeout=10m\nkubectl -n kafka get pods -o custom-columns=\\\n名前:.metadata.name,状態:.status.phase,ノード:.spec.nodeName",
+   "exit": 0,
+   "at": "2026-12-26T01:36:18+09:00",
+   "pages": [
+    {
+     "text": "kafkanodepool.kafka.strimzi.io/controller created\nkafkanodepool.kafka.strimzi.io/broker created\nkafka.kafka.strimzi.io/shiosai-kafka created\nkafka.kafka.strimzi.io/shiosai-kafka condition met\n名前                                               状態        ノード\nshiosai-kafka-broker-0                           Running   shiosai-a-worker3\nshiosai-kafka-broker-1                           Running   shiosai-a-worker2\nshiosai-kafka-broker-2                           Running   shiosai-a-worker\nshiosai-kafka-controller-3                       Running   shiosai-a-worker2\nshiosai-kafka-controller-4                       Running   shiosai-a-worker3\nshiosai-kafka-controller-5                       Running   shiosai-a-worker\nshiosai-kafka-entity-operator-86dfcc9879-pdgbb   Running   shiosai-a-worker2\nstrimzi-cluster-operator-65795bdd78-725jj        Running   shiosai-a-worker2"
+    }
+   ]
+  },
+  "topic": {
+   "command": "sed -n '/^spec/,$p' labs/kafka/clicks.yaml\nsed -n '/^# クリックを読む係/,$p' labs/kafka/users.yaml\nkubectl -n kafka apply -f labs/kafka/clicks.yaml -f labs/kafka/users.yaml\nkubectl -n kafka wait kafkatopic,kafkauser --all \\\n  --for=condition=Ready --timeout=3m\nkubectl -n kafka get secret clicks-reader -o jsonpath='{.data}' |\n  grep -o '\"[a-z.]*\":'",
+   "exit": 0,
+   "at": "2026-12-26T01:36:19+09:00",
+   "pages": [
+    {
+     "text": "spec:\n  partitions: 6\n  replicas: 3\n  config:\n    retention.ms: 604800000       # 7 日\n    min.insync.replicas: 2\n# クリックを読む係。clicks を読み、analysis- で始まる名前で、どこまで読んだかを残せる\napiVersion: kafka.strimzi.io/v1\nkind: KafkaUser\nmetadata:\n  name: clicks-reader\n  labels: {strimzi.io/cluster: shiosai-kafka}\nspec:\n  authentication: {type: scram-sha-512}\n  authorization:\n    type: simple\n    acls:\n      - resource: {type: topic, name: clicks, patternType: literal}\n        operations: [Describe, Read]\n      - resource: {type: group, name: analysis-, patternType: prefix}\n        operations: [Read]\nkafkatopic.kafka.strimzi.io/clicks created\nkafkauser.kafka.strimzi.io/admin created\nkafkauser.kafka.strimzi.io/clicks-writer created\nkafkauser.kafka.strimzi.io/clicks-reader created\nkafkatopic.kafka.strimzi.io/clicks condition met\nkafkauser.kafka.strimzi.io/admin condition met\nkafkauser.kafka.strimzi.io/clicks-reader condition met\nkafkauser.kafka.strimzi.io/clicks-writer condition met\n\"password\":\n\"sasl.jaas.config\":"
+    }
+   ]
+  },
+  "client": {
+   "command": "docker build -q -t shiosai-kafka-client:2.16.2 \\\n  -f labs/kafka/client.Dockerfile labs/kafka | cut -c1-6\nkind load docker-image shiosai-kafka-client:2.16.2 --name shiosai-a 2>&1 |\n  tail -1 | cut -c1-60\nkubectl -n kafka apply -f labs/kafka/client.yaml\nkubectl -n kafka rollout status deploy/kafka-client --timeout=5m | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T01:36:23+09:00",
+   "pages": [
+    {
+     "text": "sha256\nImage: \"shiosai-kafka-client:2.16.2\" with ID \"sha256:1a665c2\ndeployment.apps/kafka-client created\ndeployment \"kafka-client\" successfully rolled out"
+    }
+   ]
+  },
+  "send": {
+   "command": "labs/kafka/run.sh send.py clicks-writer clicks user_id \\\n  < data/out/medium/clicks/2026-11-29.jsonl\nlabs/kafka/run.sh read.py clicks-reader clicks analysis-check\nwc -l < data/out/medium/clicks/2026-11-29.jsonl\nsort -u data/out/medium/clicks/2026-11-29.jsonl | wc -l",
+   "exit": 0,
+   "at": "2026-12-26T01:36:39+09:00",
+   "pages": [
+    {
+     "text": "送った 64,184 件、届いた 64,184 件、失敗 0 件（1.3 秒）\nパーティションごと：0=9,997、1=10,565、2=10,186、3=13,197、4=10,045、5=10,194\n読んだ 64,184 件、event_id の種類 63,850、二度以上 334（6.5 秒）\n64184\n64184"
+    }
+   ]
+  },
+  "denied": {
+   "command": "head -1 data/out/medium/clicks/2026-11-29.jsonl |\n  labs/kafka/run.sh send.py clicks-reader clicks user_id \\\n  -c enable.idempotence=false 2>/dev/null\nlabs/kafka/run.sh read.py clicks-writer clicks analysis-check\nlabs/kafka/run.sh read.py clicks-reader clicks other-team",
+   "exit": 1,
+   "at": "2026-12-26T01:36:40+09:00",
+   "pages": [
+    {
+     "text": "送った 1 件、届いた 0 件、失敗 1 件（0.0 秒）\n失敗の理由：TOPIC_AUTHORIZATION_FAILED 1 件\n読めません：GROUP_AUTHORIZATION_FAILED\ncommand terminated with exit code 1\n読めません：GROUP_AUTHORIZATION_FAILED\ncommand terminated with exit code 1"
+    }
+   ]
+  },
+  "zones": {
+   "command": "python3 labs/ch19/zones.py",
+   "exit": 0,
+   "at": "2026-12-26T01:36:43+09:00",
+   "pages": [
+    {
+     "text": "Pod の置き場所\n  shiosai-kafka-broker-0      zone-3\n  shiosai-kafka-broker-1      zone-2\n  shiosai-kafka-broker-2      zone-1\n  shiosai-kafka-controller-3  zone-2\n  shiosai-kafka-controller-4  zone-3\n  shiosai-kafka-controller-5  zone-1\nトピック clicks の複製の置き場所\n  0  リーダー 2（zone-1）  複製 2,1,0（zone-1、zone-2、zone-3）  ISR 3 台\n  1  リーダー 1（zone-2）  複製 1,0,2（zone-2、zone-3、zone-1）  ISR 3 台\n  2  リーダー 0（zone-3）  複製 0,2,1（zone-3、zone-1、zone-2）  ISR 3 台\n  3  リーダー 1（zone-2）  複製 1,2,0（zone-2、zone-1、zone-3）  ISR 3 台\n  4  リーダー 2（zone-1）  複製 2,0,1（zone-1、zone-3、zone-2）  ISR 3 台\n  5  リーダー 0（zone-3）  複製 0,1,2（zone-3、zone-2、zone-1）  ISR 3 台\nゾーンごとのリーダーの数：zone-1=2、zone-2=2、zone-3=2\n複製が同じゾーンに重なるパーティション：0"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 19",
+   "exit": 0,
+   "at": "2026-12-26T01:36:48+09:00",
+   "pages": [
+    {
+     "text": "OK  クラスターの準備：True\nOK  clicks の件数：64184\nOK  同じゾーンに重なる複製：0\nOK  Prometheus が集めている Kafka の Pod：6"
+    }
+   ]
+  },
+  "body": {
+   "command": "sed -n '/^kind: Kafka$/,$p' labs/kafka/cluster.yaml | tail -n +3",
+   "exit": 0,
+   "at": "2026-12-26T01:37:24+09:00",
+   "pages": [
+    {
+     "text": "spec:\n  kafka:\n    version: 4.4.0\n    metadataVersion: 4.4-IV2\n    listeners:\n      # 名前とパスワードで確かめる。演習なので、通信は暗号化しない\n      # （仕事では tls: true にする）\n      - name: plain\n        port: 9092\n        type: internal\n        tls: false\n        authentication: {type: scram-sha-512}\n    # 許したことのほかは、断る。admin だけは、すべてできる\n    authorization:\n      type: simple\n      superUsers: [admin]\n    # ブローカーに、自分のゾーンを覚えさせる。複製は、違うゾーンに置かれる\n    rack: {type: topology-label, topologyKey: topology.kubernetes.io/zone}\n    template:\n      pod:\n        metadata:\n          annotations:\n            prometheus.io/scrape: \"true\"\n            prometheus.io/port: \"9404\"\n            prometheus.io/path: /metrics\n        # Pod も、役割ごとに、ゾーンへ一つずつ分ける\n        topologySpreadConstraints:\n          - maxSkew: 1\n            topologyKey: topology.kubernetes.io/zone\n            whenUnsatisfiable: DoNotSchedule\n            labelSelector:\n              matchLabels: {strimzi.io/cluster: shiosai-kafka}\n            matchLabelKeys: [strimzi.io/pool-name]\n    config:\n      default.replication.factor: 3\n      min.insync.replicas: 2\n      offsets.topic.replication.factor: 3\n      transaction.state.log.replication.factor: 3\n      transaction.state.log.min.isr: 2\n      # 書き間違えた名前のトピックが、勝手にできないようにする\n      auto.create.topics.enable: false\n    metricsConfig: {type: strimziMetricsReporter}\n  entityOperator:\n    topicOperator: {}\n    userOperator: {}"
+    }
+   ]
+  }
+ }
+}
