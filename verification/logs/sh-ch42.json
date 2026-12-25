@@ -1,0 +1,74 @@
+{
+ "steps": {
+  "leak": {
+   "command": "py() { uv run -q --python 3.12 --with duckdb==2.0.1 \\\n  --with numpy==2.5.5 --with scikit-learn==1.10.0 python \"$@\"; }\npy labs/ch42/leak.py",
+   "exit": 0,
+   "at": "2026-12-25T22:35:52+09:00",
+   "pages": [
+    {
+     "text": "予測の時点 2026-11-10 0 時\n                 時点より前  答えの 7 日  その後  表の値\n出品者 1                 95           11      22     128\n出品者 2                 55            6      12      73\n出品 54239                0            1       3       4\n出品 54240                0            0       3       3\n\n出品の表の値ごとの、答えの 7 日に売れた割合（この時点で並んでいる出品）\n       0      446 件  0.000\n   1〜 5   10,655 件  0.331\n   6〜10   14,057 件  0.486\n  11以上   29,346 件  0.727"
+    }
+   ]
+  },
+  "sql": {
+   "command": "cat labs/ch42/features.sql",
+   "exit": 0,
+   "at": "2026-12-25T22:35:52+09:00",
+   "pages": [
+    {
+     "text": "-- 特徴量の定義。学習も配信も、この照会だけを使う\n-- 入力：points（listing_id、as_of）。as_of の 0 時より前のことだけを使う\nWITH days AS (SELECT DISTINCT as_of FROM points),\npast AS (          -- 直前の 28 日の注文。この時点で取消し済みのものは除く\n  SELECT d.as_of, o.listing_id, o.seller_id, o.ordered_at\n  FROM days d JOIN orders o\n    ON o.ordered_at < d.as_of\n   AND o.ordered_at >= d.as_of - INTERVAL 28 DAY\n   AND (o.cancelled_at IS NULL OR o.cancelled_at >= d.as_of)),\nshelf AS (         -- この時点で並んでいた出品\n  SELECT d.as_of, l.* FROM days d JOIN listings l ON l.listed_on < d.as_of),\nby_listing AS (\n  SELECT as_of, listing_id, count(*) AS sold_28d,\n    count(*) FILTER (ordered_at >= as_of - INTERVAL 7 DAY) AS sold_7d\n  FROM past GROUP BY ALL),\nby_seller AS (\n  SELECT as_of, seller_id, count(*) AS sold_28d FROM past GROUP BY ALL),\nseller_shelf AS (\n  SELECT as_of, seller_id, count(*) AS listings FROM shelf GROUP BY ALL),\ncategory_price AS (\n  SELECT as_of, category, median(price) AS price FROM shelf GROUP BY ALL)\nSELECT p.listing_id, p.as_of,\n  s.category,                                       -- カテゴリー\n  s.price,                                          -- 価格（円）\n  s.price / c.price AS price_ratio,                 -- カテゴリーの中央値との比\n  s.photos,                                         -- 写真の枚数\n  date_diff('day', s.listed_on, p.as_of) AS listed_days,  -- 出品からの日数\n  coalesce(l.sold_7d, 0) AS listing_sold_7d,        -- この出品が売れた数\n  coalesce(l.sold_28d, 0) AS listing_sold_28d,\n  coalesce(b.sold_28d, 0) AS seller_sold_28d,       -- この出品者が売った数\n  n.listings AS seller_listings                     -- この出品者の出品の数\nFROM points p\nJOIN shelf s USING (as_of, listing_id)\nJOIN seller_shelf n USING (as_of, seller_id)\nJOIN category_price c USING (as_of, category)\nLEFT JOIN by_listing l USING (as_of, listing_id)\nLEFT JOIN by_seller b USING (as_of, seller_id)\nORDER BY p.as_of, p.listing_id"
+    }
+   ]
+  },
+  "build": {
+   "command": "py labs/ch42/build.py",
+   "exit": 0,
+   "at": "2026-12-25T22:35:56+09:00",
+   "pages": [
+    {
+     "text": "split  予測の時点                    行  売れた割合\ntrain  2026-09-29 〜 2026-10-27  235,777  0.626\nvalid  2026-11-03 〜 2026-11-03   52,662  0.592\ntest   2026-11-10 〜 2026-11-17  110,877  0.576\nsale   2026-11-24 〜 2026-11-24   58,206  0.668\n特徴量の定義の版 d1b6b31bef49"
+    }
+   ]
+  },
+  "compare": {
+   "command": "py labs/ch42/compare.py",
+   "exit": 0,
+   "at": "2026-12-25T22:36:07+09:00",
+   "pages": [
+    {
+     "text": "学習 235,777 行、評価 110,877 行\n                        評価の表                本当の使い方\n                        AUC    損失   上位1割   AUC    損失   上位1割\n販売数を使わない        0.722  0.605  0.903     0.722  0.605  0.903\n出品者の販売数（誤り）  0.726  0.599  0.918     0.724  0.598  0.915\n出品の販売数（誤り）    0.742  0.584  0.923     0.670  0.674  0.883\n時点を守った販売数      0.725  0.601  0.917     0.725  0.601  0.917\n\n全部に同じ確率 0.626 を付けたとき：AUC 0.500、損失 0.687、上位1割 0.576"
+    }
+   ]
+  },
+  "limit": {
+   "command": "py labs/ch42/limit.py",
+   "exit": 0,
+   "at": "2026-12-25T22:36:10+09:00",
+   "pages": [
+    {
+     "text": "データを作った確率で予測したとき：AUC 0.727、損失 0.595"
+    }
+   ]
+  },
+  "parity": {
+   "command": "py labs/ch42/parity.py",
+   "exit": 0,
+   "at": "2026-12-25T22:36:26+09:00",
+   "pages": [
+    {
+     "text": "2026-11-17 の出品 500 件。注文は 2026-11-16 23:59:58.101 まで\n値が違う件数        別に書いた計算  同じ定義\ncategory                         0         0\nprice                            0         0\nprice_ratio                    500         0\nphotos                           0         0\nlisted_days                      0         0\nlisting_sold_7d                 29         0\nlisting_sold_28d               104         0\nseller_sold_28d                456         0\nseller_listings                  0         0\n予測の差の平均              0.0675    0.0000\n予測の差の最大              0.2488    0.0000\n1 件の計算の時間（中央の値）：同じ定義 16 ミリ秒"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 42",
+   "exit": 0,
+   "at": "2026-12-25T22:36:33+09:00",
+   "pages": [
+    {
+     "text": "OK  読んだ注文の件数：1000000\nOK  特徴量の定義の版：d1b6b31bef49\nOK  出品と時点の組の重複：0\nOK  計算し直した行：457522\nOK  その時点までの注文だけで計算し直して、違った行：0"
+    }
+   ]
+  }
+ }
+}
