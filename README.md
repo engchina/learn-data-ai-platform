@@ -2,7 +2,7 @@
 
 **架空の EC「しおさいマーケット」の基盤を、組み立てて、壊して、直す日本語ハンズオン**
 
-> **執筆前です。** いまあるのは設計（[design/](design/README.md)）と、組版・撮影の道具だけです。
+> **執筆前です。** 各章は骨子だけで、手順はまだ書いていません。演習データを作る道具と、環境を調べるコマンド `labctl` は動きます。
 
 ## はじめに
 
@@ -16,7 +16,7 @@
 
 ## 本書の環境
 
-Linux（Windows では WSL2）の上の Docker と Kubernetes（kind）を使います。第8部の一部の章では NVIDIA の GPU を使います。版と必要な資源は [design/03-環境と前提.md](design/03-環境と前提.md) にあります。
+Linux（Windows では WSL2）の上の Docker と Kubernetes（kind）を使います。第8部の一部の章では NVIDIA の GPU を使います。版と必要な資源は [design/03-環境と前提.md](design/03-環境と前提.md) にあります。環境の状態は `./labctl doctor` で調べられます。
 
 ## 目次
 

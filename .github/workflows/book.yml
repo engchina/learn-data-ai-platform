@@ -27,6 +27,11 @@ jobs:
         run: python tools/check.py
       - name: 実行結果の欄が検証記録と一致しているか
         run: python tools/fill_results.py --check
+      - name: 演習データを作り、正解と照らす
+        run: |
+          ./labctl data small
+          ./labctl check 3
+          for f in labs/*/*.sh; do bash -n "$f"; done
       - name: 外部リンク
         uses: lycheeverse/lychee-action@v2
         with:

@@ -7,3 +7,4 @@ __pycache__/
 *.pem
 *.p12
 Wallet_*.zip
+data/out/

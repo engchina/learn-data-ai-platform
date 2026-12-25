@@ -21,7 +21,8 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 - **纵线已在实机上打通**：Kafka → Flink → Iceberg（Polaris + RustFS）→ Spark，条数和金额与正确答案一致。结果和注意点在 `design/03` 第 4 节，文件在 `labs/probe/`。kind 集群 `shiosai-probe` 还在运行，没有 tom 同意不要删。
 - `~/.bashrc` 和 `~/.profile` 的 `UV_PYTHON` 指向不存在的 `/usr/bin/python3.12`，所以 uv 命令要加 `--python 3.12`（没有改 tom 的个人配置）。
 - 已有：规则（`CLAUDE.md`）、设计（`design/00〜08`）、工具（`tools/`）、版式（`book/print.css`）、CI（`.github/workflows/book.yml`）。
-- 还没有：章节骨架（`course/`）、数据（`data/`）、图、示例代码。除纵线用到的组件外，其他组件还没有在实机上搭过。
+- 已有 55 章骨架（`course/`，都带 `SKELETON` 标记，正文未写）、演习数据（`data/generate.py`、`data/verify.py`，说明在 `design/02` 第 3 节）、统一命令 `./labctl`（说明在 `design/02` 第 4 节）。
+- 还没有：图、各章的示例代码（`labs/chNN/`，目前只有第3章的检查和重置脚本）。除纵线用到的组件外，其他组件还没有在实机上搭过。
 - 已在临时副本里试过：`check.py`、`fill_results.py --check` 通过；`make_skeleton.py` 能生成 55 章骨架；`publish.py` 能组出 PDF，版面检查通过；01 和 08 的要求编号双向一致。
 
 ## tom 已经定下的事
@@ -58,8 +59,8 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 1. 环境已定：只用这台机器，不用云。其余待定事项在 `design/07-未決事項.md`。
 2. 章节数量已定。如果环境的结论影响了某些 Step，修改 `design/01` 和 `design/08`。改了部的名称，还要改 `tools/publish.py` 和 `tools/make_skeleton.py`。
 3. ~~打通纵线~~ 已完成（2026-12-25），版本表不用改。
-4. 运行 `python tools/make_skeleton.py` 生成骨架。已有的章节不会被覆盖。
-5. 定数据细节，写 `data/generate.py` 和 `answers.json`。
+4. ~~生成 55 章骨架~~ 已完成（2026-12-25）。之后改 `design/01` 时，还没写正文的章要删掉旧骨架再运行 `python tools/make_skeleton.py`，因为它不覆盖已有文件。
+5. ~~演习数据和 `labctl`~~ 已完成（2026-12-25）。
 6. 从第1章开始在实机上操作、截图、写正文。
 
 ## 需要 tom 做的

@@ -5,9 +5,11 @@
 - README.md・design/・course/ の相対リンクと画像のパスが実在するか
 - images/ の図のファイル名が images/chNN/NN_名前.png（.svg）の規則に合っているか
 - 原稿に、IP アドレスや OCID のような書いてはいけない値がないか
+- labctl の「本書の版」が design/03 の表にあるか
 - 本になる文章（README.md・course/・図の SVG・tools/publish.py）が、本書の企画のもとになった求人に触れていないか
 外部のリンク（https://）は lychee で別に検査する。archive/v1/ は前版なので対象にしない。
 """
+import ast
 import re
 import sys
 from pathlib import Path
@@ -35,8 +37,15 @@ def book_text():
     yield from sorted((ROOT / "images").rglob("*.svg"))
 
 
+def book_versions():
+    """labctl の本書の版（BOOK）のうち、design/03 の版の表と違うもの。"""
+    table = (ROOT / "design" / "03-環境と前提.md").read_text(encoding="utf-8")
+    source = re.search(r"^BOOK = (\{.*?\})", (ROOT / "labctl").read_text(encoding="utf-8"), re.S | re.M).group(1)
+    return [f"labctl: {k} {v} が design/03 にありません" for k, v in ast.literal_eval(source).items() if not re.search(rf"(?<![\d.]){re.escape(v)}(?!\d)", table)]
+
+
 def main():
-    problems = []
+    problems = book_versions()
     for doc in book_text():
         for word in sorted(set(RECRUIT.findall(doc.read_text(encoding="utf-8")))):
             problems.append(f"{doc.relative_to(ROOT)}: 本の中で求人に触れています: {word}")
