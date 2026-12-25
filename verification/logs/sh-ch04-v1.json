@@ -1,0 +1,74 @@
+{
+ "steps": {
+  "vague": {
+   "command": "labs/ch04/ask.sh ~/shiosai-tools-vague 4-vague",
+   "exit": 0,
+   "at": "2026-12-25T16:09:27+09:00",
+   "pages": [
+    {
+     "text": "`quickcheck.py` を作りました。`data/clicks` の91ファイルで実行した結果です。\n\n```json\n{\n  \"files\": 91,\n  \"total_records\": 200855,\n  \"unique_events\": 199877,\n  \"duplicate_events\": 978,\n  \"late_events\": 3871,\n  \"late_threshold_seconds\": 60\n}\n```\n\n**数え方**\n- **重複 (978件)**: 同じ `event_id` の2件目以降です。今回の重複はすべて同じファイル内にあり、違うのは到着時刻 `arrived_at` だけでした。\n- **遅延 (3871件、約1.9%)**: 発生 (`event_time`) から最初の到着まで60秒を超えたイベントです。再送分は数えていません。\n\n**「遅延」の基準は私が決めたものです。** リポジトリに定義が見当たらなかったので、次の結果を見て60秒にしました。\n\n| しきい値 | 遅延の件数 |\n|---|---|\n| 5秒 / 10秒 / 60秒 | 3871 |\n| 300秒 | 3520 |\n| 3600秒 | 0 |\n\n5秒から60秒の間なら件数は変わりません。チームに別の基準がある場合は、次のように指定できます。\n\n```\npython3 quickcheck.py --late-seconds 300\n```\n\n日付をまたいで届いたイベントは0件でした。「遅延」が「翌日以降に届いたもの」という意味なら、答えは0件になります。\n\n追加したファイルは `quickcheck.py` だけで、ログは変更していません。"
+    }
+   ]
+  },
+  "late": {
+   "command": "python3 ~/shiosai-tools-vague/quickcheck.py labs/ch04/edge/late",
+   "exit": 0,
+   "at": "2026-12-25T16:09:27+09:00",
+   "pages": [
+    {
+     "text": "{\n  \"files\": 1,\n  \"total_records\": 5,\n  \"unique_events\": 4,\n  \"duplicate_events\": 1,\n  \"late_events\": 1,\n  \"late_threshold_seconds\": 60\n}"
+    }
+   ]
+  },
+  "broken": {
+   "command": "python3 ~/shiosai-tools-vague/quickcheck.py labs/ch04/edge/broken",
+   "exit": 1,
+   "at": "2026-12-25T16:09:27+09:00",
+   "pages": [
+    {
+     "text": "labs/ch04/edge/broken/2026-12-02.jsonl:2: 読めない行です (JSONDecodeError('Invalid control character at: line 1 column 62 (char 61)'))"
+    }
+   ]
+  },
+  "fix": {
+   "command": "labs/ch04/ask.sh ~/shiosai-tools-vague 5-fix",
+   "exit": 0,
+   "at": "2026-12-25T16:11:07+09:00",
+   "pages": [
+    {
+     "text": "`quickcheck.py` を、決めていただいた数え方に直しました。コミットはしていません。\n\n- **遅延:** 「60 秒を超えた」から「60,000 ミリ秒以上」に変えました。`--late-seconds` は残していて、こちらも「以上」で判定します。\n- **重複:** 以前はいちばん短い遅れを使っていましたが、先に読んだ 1 行だけを見るようにしました。「先」は、ファイル名順、ファイル内は行順です。\n- **壊れた行:** `broken` に数えて読み続け、1 行でもあれば終了コード 1 で終わります。集計の JSON は出力し、壊れた行の場所は標準エラーに出します。\n\n4 行のサンプルで確かめた結果は、次のとおりです。確認用のファイルは消してあり、実際のログでは試していません。\n- ちょうど 60 秒は遅延に数え、59.999 秒は数えません。\n- 同じ `event_id` の 2 行目は、5 分遅れでも遅延に影響しません。\n- JSON でない行があると `broken: 1` になり、終了コードは 1 です。\n\n指定になかった点は、次のように扱っています。違っていれば直します。\n- `total_records` に壊れた行は含めません。\n- UTF-8 として読めない行も `broken` に数えます（コード上の扱いで、サンプルでは試していません）。\n- JSON としては読めても `event_id` がない行は、以前と同じく、その場で止まります。先に読んだ行の時刻が欠けている場合も同じです。"
+    }
+   ]
+  },
+  "fix-late": {
+   "command": "python3 ~/shiosai-tools-vague/quickcheck.py labs/ch04/edge/late",
+   "exit": 0,
+   "at": "2026-12-25T16:11:07+09:00",
+   "pages": [
+    {
+     "text": "{\n  \"files\": 1,\n  \"total_records\": 5,\n  \"unique_events\": 4,\n  \"duplicate_events\": 1,\n  \"late_events\": 2,\n  \"late_threshold_seconds\": 60,\n  \"broken\": 0\n}"
+    }
+   ]
+  },
+  "fix-broken": {
+   "command": "python3 ~/shiosai-tools-vague/quickcheck.py labs/ch04/edge/broken; echo \"終了コード $?\"",
+   "exit": 0,
+   "at": "2026-12-25T16:11:07+09:00",
+   "pages": [
+    {
+     "text": "labs/ch04/edge/broken/2026-12-02.jsonl:2: 壊れた行です (Invalid control character at: line 1 column 62 (char 61))\n{\n  \"files\": 1,\n  \"total_records\": 1,\n  \"unique_events\": 1,\n  \"duplicate_events\": 0,\n  \"late_events\": 0,\n  \"late_threshold_seconds\": 60,\n  \"broken\": 1\n}\n終了コード 1"
+    }
+   ]
+  },
+  "fix-stat": {
+   "command": "git -C ~/shiosai-tools-vague diff --stat",
+   "exit": 0,
+   "at": "2026-12-25T16:11:07+09:00",
+   "pages": [
+    {
+     "text": " quickcheck.py | 37 +++++++++++++++++++++++++++----------\n 1 file changed, 27 insertions(+), 10 deletions(-)"
+    }
+   ]
+  }
+ }
+}

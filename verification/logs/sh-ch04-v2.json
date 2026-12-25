@@ -1,0 +1,34 @@
+{
+ "steps": {
+  "vague": {
+   "command": "labs/ch04/ask.sh ~/shiosai-tools-vague2 4-vague",
+   "exit": 0,
+   "at": "2026-12-25T16:09:05+09:00",
+   "pages": [
+    {
+     "text": "`quickcheck.py` を作りました。`data/clicks` の91ファイル(2026-09-01〜11-30)を読んだ結果は次のとおりです。\n\n```json\n{\n  \"files\": 91,\n  \"total_rows\": 200855,\n  \"unique_events\": 199877,\n  \"duplicate_events\": 978,\n  \"late_events\": 3871,\n  \"late_threshold_seconds\": 60.0\n}\n```\n\n実行は `python3 quickcheck.py` です。フォルダと `--late-seconds` は指定して変えられます。\n\n**数え方**(こちらで決めた定義なので、違っていれば直します)\n- **重複**: 同じ `event_id` の2件目以降の行です。今回の978組はすべて2行ずつで、行の違いは `arrived_at` にありました(完全に同じ行はありません)。\n- **遅延**: `arrived_at` が `event_time` より60秒を超えて後のイベントです。重複がある場合は最初の到着で判定し、再送分は遅延に数えません。\n\n**しきい値による違い**\n\n| しきい値 | 遅延イベント数 |\n|---|---|\n| 5秒 | 3871 |\n| 60秒(既定) | 3871 |\n| 300秒 | 3520 |\n| 600秒 | 3104 |\n\n5秒でも60秒でも件数は同じなので、この範囲ではしきい値の選び方は結果に影響しません。それより長くすると件数が減ります。業務上の「遅れ」の基準がある場合は、その秒数を指定してください。"
+    }
+   ]
+  },
+  "late": {
+   "command": "python3 ~/shiosai-tools-vague2/quickcheck.py labs/ch04/edge/late",
+   "exit": 0,
+   "at": "2026-12-25T16:09:05+09:00",
+   "pages": [
+    {
+     "text": "{\n  \"files\": 1,\n  \"total_rows\": 5,\n  \"unique_events\": 4,\n  \"duplicate_events\": 1,\n  \"late_events\": 1,\n  \"late_threshold_seconds\": 60.0\n}"
+    }
+   ]
+  },
+  "broken": {
+   "command": "python3 ~/shiosai-tools-vague2/quickcheck.py labs/ch04/edge/broken",
+   "exit": 1,
+   "at": "2026-12-25T16:09:05+09:00",
+   "pages": [
+    {
+     "text": "labs/ch04/edge/broken/2026-12-02.jsonl:2: 読めない行です (JSONDecodeError('Invalid control character at: line 1 column 62 (char 61)'))"
+    }
+   ]
+  }
+ }
+}
