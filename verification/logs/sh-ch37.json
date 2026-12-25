@@ -1,0 +1,164 @@
+{
+ "steps": {
+  "hand": {
+   "command": "cat labs/ch37/hand/keiri_sales_by_day.sql",
+   "exit": 0,
+   "at": "2026-12-26T07:29:25+09:00",
+   "pages": [
+    {
+     "text": "-- 経理：日ごとの売上。動かす前に、日付を書き換えること\nCREATE TABLE IF NOT EXISTS mart.keiri_sales_by_day\n  (sales_date date, sales bigint)\n  USING iceberg PARTITIONED BY (sales_date);\nINSERT INTO mart.keiri_sales_by_day\nSELECT o.day AS sales_date, sum(o.total_amount) AS sales\nFROM market.orders o\nWHERE o.day >= '2026-11-01' AND o.day < '2026-12-01'\nGROUP BY o.day;"
+    }
+   ]
+  },
+  "habits": {
+   "command": "python3 labs/ch37/habits.py",
+   "exit": 0,
+   "at": "2026-12-26T07:31:46+09:00",
+   "pages": [
+    {
+     "text": "11 月の合計（円）     1 回流す       もう一度流す   10 月を流す\ncategory_daily_sales  2,375,015,510  2,375,015,510  2,375,015,510\ndaily_sales           2,982,152,121  2,982,152,121  0\nfinance_report        2,804,721,261  2,804,721,261  2,804,721,261\nkeiri_sales_by_day    2,982,152,121  5,964,304,242  5,964,304,242\nseller_daily_sales    2,375,015,510  2,375,015,510  2,375,015,510"
+    }
+   ]
+  },
+  "spec": {
+   "command": "cat labs/dataspec/specs/daily_gmv.yaml",
+   "exit": 0,
+   "at": "2026-12-26T07:31:46+09:00",
+   "pages": [
+    {
+     "text": "name: daily_gmv\nowner: 経営企画\ndescription: 日と分類ごとの流通総額（商品・送料・税）\nsource: orders\njoin: {listings: listing_id}\nwhere: [\"status <> 'cancelled'\"]\npartition: day\ncolumns:\n  day:      {key: day}\n  category: {key: category}\n  orders:   {count: \"*\"}\n  gmv:      {sum: total_amount}"
+    }
+   ]
+  },
+  "sources": {
+   "command": "sed -n '/^listings/,/^sellers/p' labs/dataspec/sources.yaml |\n  sed '$d' | fold -sw 74",
+   "exit": 0,
+   "at": "2026-12-26T07:31:46+09:00",
+   "pages": [
+    {
+     "text": "listings:\n  table: market.listings\n  unique: listing_id\n  columns: {listing_id: int, seller_id: int, title: string, description: \nstring, category: string, price: int, photos: int, listed_on: date}"
+    }
+   ]
+  },
+  "good": {
+   "command": "labs/dataspec/ds.sh check",
+   "exit": 0,
+   "at": "2026-12-26T07:31:47+09:00",
+   "pages": [
+    {
+     "text": "OK  仕様 11 本"
+    }
+   ]
+  },
+  "bad": {
+   "command": "sed -n '/^source/,$p' labs/ch37/bad/refund_rate.yaml\necho ----\nsed -n '/^source/,$p' labs/ch37/bad/prefecture_sales.yaml\nlabs/dataspec/ds.sh check labs/ch37/bad/*.yaml",
+   "exit": 1,
+   "at": "2026-12-26T07:31:48+09:00",
+   "pages": [
+    {
+     "text": "source: orders\nwehre: [\"status <> 'cancelled'\"]\npartition: day\ncolumns:\n  day:     {key: day}\n  average: {avg: total_amount}\n----\nsource: orders\njoin: {sellers: seller_id, listings: seller_id}\nwhere: [\"state <> 'cancelled'\"]\npartition: month\ncolumns:\n  prefecture: {key: prefecture}\n  item_sales: {sum: status}\nNG  refund_rate\n    columns.average.avg：知らない項目です\n    wehre：知らない項目です\nNG  prefecture_sales\n    listings とは、listing_id で結合します（seller_id では、行が増えます）\n    item_sales：status は string なので、合計できません\n    条件の state という列がありません\n    partition の month は、orders の日付の列（day）から作った軸にします"
+    }
+   ]
+  },
+  "test": {
+   "command": "labs/dataspec/ds.sh test | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T08:20:44+09:00",
+   "pages": [
+    {
+     "text": "27 passed in 1.01s"
+    }
+   ]
+  },
+  "sql": {
+   "command": "labs/dataspec/ds.sh sql daily_gmv",
+   "exit": 0,
+   "at": "2026-12-26T07:31:50+09:00",
+   "pages": [
+    {
+     "text": "CREATE TABLE IF NOT EXISTS shiosai.mart.daily_gmv\n  (day date, category string, orders bigint, gmv bigint)\nUSING iceberg\nPARTITIONED BY (day);\n\nSELECT orders.day AS day,\n       listings.category AS category,\n       count(*) AS orders,\n       sum(orders.total_amount) AS gmv\nFROM shiosai.market.orders AS orders\nJOIN shiosai.market.listings AS listings\n  ON orders.listing_id = listings.listing_id\nWHERE orders.day BETWEEN :first AND :last\n  AND orders.status <> 'cancelled'\nGROUP BY orders.day, listings.category"
+    }
+   ]
+  },
+  "job": {
+   "command": "sed -n '/^for name/,/overwrite(/p' labs/airflow/jobs/dataset.py",
+   "exit": 0,
+   "at": "2026-12-26T08:20:44+09:00",
+   "pages": [
+    {
+     "text": "for name in names.split(\",\"):\n    plan, began, worked = plans[name], time.time(), task_ms()\n    table, by = \"shiosai.\" + plan[\"table\"], plan[\"partition\"]\n    first, last = span(period, plan[\"monthly\"])\n    spark.sql(f\"CREATE NAMESPACE IF NOT EXISTS {table.rsplit('.', 1)[0]}\")\n    spark.sql(plan[\"create\"])\n    args = {\"first\": first, \"last\": last} if by else {}\n    rows = spark.sql(plan[\"sql\"], args=args)\n    rows = rows.select(*spark.table(table).columns).coalesce(1).cache()\n    made = rows.count()\n    if made == 0:                      # 空の結果で上書きしない\n        sys.exit(f\"{name} の {period} は、元のデータがありません\")\n    # 期間の区分だけを、一度に入れ替える。何度動かしても、同じ結果になる\n    inside = col(by).between(first, last) if by else lit(True)\n    rows.writeTo(table).overwrite(inside)"
+    }
+   ]
+  },
+  "build": {
+   "command": "labs/dataspec/ds.sh build --to mart_check\nsed -n '/^def make/,/^$/p; /^with DAG/,$p' labs/airflow/dags/datasets.py",
+   "exit": 0,
+   "at": "2026-12-26T08:22:50+09:00",
+   "pages": [
+    {
+     "text": "labs/airflow/jobs/datasets.json：79 行\nlabs/airflow/dags/datasets.py：53 行\ndef make(owner, *names):\n    \"\"\"names を続けて作るジョブ。タスクの名前は、先頭のもの\"\"\"\n    return SparkJobOperator(\n        task_id=names[0], owner=owner, pool=\"datasets\", program=\"dataset.py\",\n        arguments=[\",\".join(names),\n                   \"{{ params.period or dag_run.partition_key }}\"],\n        outlets=[Asset(name=f\"{SPACE}.{name}\",\n                       uri=f\"iceberg://shiosai/{SPACE}/{name}\")\n                 for name in names],\n        execution_timeout=timedelta(minutes=30))\n\nwith DAG(\n    \"datasets\",\n    # 毎朝 4 時半に、前の日の分を動かす\n    schedule=CronPartitionTimetable(\n        \"30 4 * * *\", timezone=\"Asia/Tokyo\",\n        run_offset=-1, key_format=\"%Y-%m-%d\"),\n    start_date=datetime(2026, 9, 1),\n    end_date=datetime(2026, 12, 2),      # 本書の注文は 11 月 30 日まで\n    catchup=False,\n    max_active_runs=1,                   # 月の表を、二つの日が同時に作り直さない\n    params={\"period\": Param(             # 過去の分をまとめて作り直すときの期間\n        None, type=[\"null\", \"string\"], description=\"年-月-日/年-月-日\")},\n    default_args={\"retries\": 2, \"retry_delay\": timedelta(minutes=1)},\n    tags=[\"データセット\"],\n):\n    daily_item_sales = make(\"分析\", \"daily_item_sales\")\n    daily_sales = make(\"営業\", \"daily_sales\")\n    keiri_sales_by_day = make(\"経理\", \"keiri_sales_by_day\")\n    seller_daily_sales = make(\"分析\", \"seller_daily_sales\")\n    seller_monthly_sales = make(\"出品者支援\", \"seller_monthly_sales\")\n    shop_revenue = make(\"出品者支援\", \"shop_revenue\")\n    category_daily_sales = make(\"分析\", \"category_daily_sales\")\n    daily_gmv = make(\"経営企画\", \"daily_gmv\")\n    top_sellers = make(\"営業\", \"top_sellers\")\n    category_monthly_sales = make(\"営業\", \"category_monthly_sales\")\n    finance_report = make(\"経理\", \"finance_report\")\n    seller_daily_sales >> top_sellers\n    category_daily_sales >> category_monthly_sales\n    daily_gmv >> finance_report"
+    }
+   ]
+  },
+  "run": {
+   "command": "af=labs/airflow/af.sh\n$af pools set datasets 3 \"仕様から作ったデータセット\" \\\n  --include-deferred | tail -1\nlabs/airflow/deploy.sh\n$af dags unpause datasets >/dev/null\n$af dags trigger datasets \\\n  -c '{\"period\": \"2026-11-01/2026-11-30\"}' >/dev/null\ntime labs/airflow/wait.sh datasets\npython3 labs/airflow/api.py log datasets daily_gmv",
+   "exit": 0,
+   "at": "2026-12-26T07:35:49+09:00",
+   "pages": [
+    {
+     "text": "Pool datasets created\nconfigmap/airflow-dags\nconfigmap/airflow-jobs\n載せました\nsuccess：1\n\nreal\t3m41.448s\nuser\t0m6.423s\nsys\t0m5.846s\nドライバー datasets-89f0e5c00b を出しました\n結果 {\"daily_gmv\": {\"rows\": 240, \"read_rows\": 410688, \"read_bytes\": 6495468, \"task_ms\": 5513, \"seconds\": 14.6}}"
+    }
+   ]
+  },
+  "compare": {
+   "command": "python3 labs/ch37/compare.py",
+   "exit": 0,
+   "at": "2026-12-26T07:36:17+09:00",
+   "pages": [
+    {
+     "text": "データセット          手で書いた行  仕様からの行  手だけにある行  仕様だけにある行\ncategory_daily_sales  240           240           0               0\ndaily_gmv             240           240           0               0\ndaily_sales           0             30            0               30\nfinance_report        1             1             0               0\nkeiri_sales_by_day    60            30            30              0\nseller_daily_sales    107,864       107,864       0               0\n合わないデータセット：daily_sales、keiri_sales_by_day"
+    }
+   ]
+  },
+  "again": {
+   "command": "labs/lakehouse/sql.sh \"DROP TABLE mart.keiri_sales_by_day\"\nfor name in keiri_sales_by_day daily_sales; do\n  labs/lakehouse/sql.sh labs/ch37/hand/$name.sql\ndone\npython3 labs/ch37/compare.py",
+   "exit": 0,
+   "at": "2026-12-26T07:37:38+09:00",
+   "pages": [
+    {
+     "text": "データセット          手で書いた行  仕様からの行  手だけにある行  仕様だけにある行\ncategory_daily_sales  240           240           0               0\ndaily_gmv             240           240           0               0\ndaily_sales           30            30            0               0\nfinance_report        1             1             0               0\nkeiri_sales_by_day    30            30            0               0\nseller_daily_sales    107,864       107,864       0               0\n合わないデータセット：なし"
+    }
+   ]
+  },
+  "switch": {
+   "command": "labs/dataspec/ds.sh build --to mart\nlabs/airflow/deploy.sh\nlabs/airflow/af.sh dags pause daily_gmv >/dev/null\nlabs/airflow/af.sh dags trigger datasets \\\n  -c '{\"period\": \"2026-09-01/2026-11-30\"}' >/dev/null\nlabs/airflow/wait.sh datasets\npython3 labs/ch37/answers.py",
+   "exit": 0,
+   "at": "2026-12-26T07:42:21+09:00",
+   "pages": [
+    {
+     "text": "labs/airflow/jobs/datasets.json：79 行\nlabs/airflow/dags/datasets.py：53 行\nconfigmap/airflow-dags\nconfigmap/airflow-jobs\n載せました\nsuccess：2\nデータセット            行       合計（円）     正解と\ndaily_sales             91       8,351,512,721  一致\nkeiri_sales_by_day      91       8,351,512,721  一致\ndaily_gmv               728      7,853,943,003  一致\nfinance_report          3        7,853,943,003  一致\nshop_revenue            321,788  6,640,240,730  一致\ncategory_daily_sales    728      6,640,240,730  一致\ncategory_monthly_sales  24       6,640,240,730  一致\ndaily_item_sales        91       6,640,240,730  一致\nseller_daily_sales      321,788  6,640,240,730  一致\nseller_monthly_sales    14,997   6,640,240,730  一致\ntop_sellers             5,000    6,640,240,730  一致"
+    }
+   ]
+  },
+  "day": {
+   "command": "python3 labs/airflow/api.py run datasets 2026-11-30 | cut -c1-20\nlabs/airflow/wait.sh datasets\npython3 labs/airflow/api.py log datasets seller_daily_sales | tail -1\npython3 labs/airflow/api.py log datasets seller_monthly_sales | tail -1\npython3 labs/ch37/answers.py | grep -c '一致$'",
+   "exit": 0,
+   "at": "2026-12-26T07:46:34+09:00",
+   "pages": [
+    {
+     "text": "始めました：manual__2026-1\nsuccess：3\n結果 {\"seller_daily_sales\": {\"rows\": 3435, \"read_rows\": 9824, \"read_bytes\": 164857, \"task_ms\": 3138, \"seconds\": 11.7}}\n結果 {\"seller_monthly_sales\": {\"rows\": 5000, \"read_rows\": 350688, \"read_bytes\": 5937873, \"task_ms\": 4159, \"seconds\": 12.4}}\n11"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 37",
+   "exit": 0,
+   "at": "2026-12-26T07:47:05+09:00",
+   "pages": [
+    {
+     "text": "OK  仕様の検査：OK  仕様 11 本\nOK  単体テスト：passed\nOK  合計が正解と一致したデータセット：11\nOK  DAG の最後の実行：success\nOK  手で書いた daily_gmv は止めてある：t"
+    }
+   ]
+  }
+ }
+}

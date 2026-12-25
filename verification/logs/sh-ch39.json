@@ -1,0 +1,124 @@
+{
+ "steps": {
+  "gmv": {
+   "command": "python3 labs/ch39/gmv.py",
+   "exit": 0,
+   "at": "2026-12-26T08:31:16+09:00",
+   "pages": [
+    {
+     "text": "数字                    数えた表          金額（円）     正解と\n営業の「流通総額」      daily_sales       8,351,512,721  一致\n　－ 取り消された注文   orders              497,569,718  一致\n経営企画の「流通総額」  daily_gmv         7,853,943,003  一致\n　－ 送料               orders              549,678,200  一致\n　－ 税                 orders              664,024,073  一致\n分析の「流通総額」      daily_item_sales  6,640,240,730  一致\n営業 － 取消し ＝ 経営企画：True　経営企画 － 送料 － 税 ＝ 分析：True\n営業は、分析の 1.26 倍"
+    }
+   ]
+  },
+  "spec": {
+   "command": "cat labs/dataspec/metrics/gmv.yaml",
+   "exit": 0,
+   "at": "2026-12-26T08:31:16+09:00",
+   "pages": [
+    {
+     "text": "name: gmv\nlabel: 流通総額\nowner: 経営企画\nunit: 円\ndescription: 取り消されていない注文の、商品・送料・税の合計\nsource: orders\njoin: {listings: listing_id}\nwhere: [\"status <> 'cancelled'\"]\nvalue: {sum: total_amount}\naxes: [day, category]"
+    }
+   ]
+  },
+  "metrics": {
+   "command": "labs/dataspec/ds.sh metrics\nlabs/dataspec/ds.sh metric gmv month,category",
+   "exit": 0,
+   "at": "2026-12-26T08:31:18+09:00",
+   "pages": [
+    {
+     "text": "gmv（流通総額、経営企画）：daily_gmv から、day・category で分けられる\nitem_sales（商品の売上、分析）：category_daily_sales から、day・category で分けられる\nordered_amount（注文の金額、営業）：daily_sales から、day で分けられる\nSELECT CAST(date_trunc('month', daily_gmv.day) AS date) AS month,\n       daily_gmv.category AS category,\n       sum(daily_gmv.gmv) AS value\nFROM shiosai.mart.daily_gmv AS daily_gmv\nWHERE daily_gmv.day BETWEEN :first AND :last\nGROUP BY CAST(date_trunc('month', daily_gmv.day) AS date), daily_gmv.category"
+    }
+   ]
+  },
+  "bad": {
+   "command": "for f in sales_gmv net_total open_amount; do\n  grep -hE '^(name|label|where|value)' labs/ch39/bad/$f.yaml; echo\ndone\nlabs/dataspec/ds.sh metrics labs/ch39/bad/*.yaml",
+   "exit": 1,
+   "at": "2026-12-26T08:31:19+09:00",
+   "pages": [
+    {
+     "text": "name: sales_gmv\nlabel: 流通総額\nvalue: {sum: total_amount}\n\nname: net_total\nlabel: 確定した金額\nwhere: [\"NOT status = 'cancelled'\"]\nvalue: {sum: total_amount}\n\nname: open_amount\nlabel: 支払い待ちの金額\nwhere: [\"status = 'placed'\"]\nvalue: {sum: total_amount}\n\nNG  net_total\n    gmv（流通総額）と、同じ計算です\nNG  open_amount\n    この計算を持つデータセットがありません\nNG  sales_gmv\n    「流通総額」は、もう gmv が使っています\n    ordered_amount（注文の金額）と、同じ計算です"
+    }
+   ]
+  },
+  "state": {
+   "command": "sed -n '/^# イベントを/,/^FROM events/p' labs/ch39/recent.py",
+   "exit": 0,
+   "at": "2026-12-26T08:34:11+09:00",
+   "pages": [
+    {
+     "text": "# イベントを、注文ごとの今の状態に直す\n# 同じイベントが二度届いても、順番が前後しても、結果は変わらない\nORDERS = \"\"\"\nCREATE OR REPLACE TABLE orders AS\nSELECT order_id, min(event_time)::DATE AS day,\n  max_by(type, list_position(['placed', 'paid', 'cancelled'], type))\n    AS status,\n  any_value(COLUMNS(* EXCLUDE (order_id, event_id, type, event_time)))\nFROM events WHERE event_time < $until GROUP BY order_id\"\"\""
+    }
+   ]
+  },
+  "recent": {
+   "command": "labs/kafka/run.sh labs/ch39/events.py |\n  labs/metrics/py.sh labs/ch39/recent.py 2026-11-29",
+   "exit": 0,
+   "at": "2026-12-26T08:31:51+09:00",
+   "pages": [
+    {
+     "text": "イベントに使う SQL（流通総額）\nSELECT sum(orders.total_amount) AS value\nFROM shiosai.market.orders AS orders\nWHERE orders.day BETWEEN :first AND :last\n  AND orders.status <> 'cancelled'\n\nイベントの時刻  届いた件数  流通総額（円）  商品の売上（円）  注文の金額（円）\n6 時まで        1,249       4,580,866       3,850,060         4,689,454\n12 時まで       6,724       26,741,088      22,619,080        27,527,263\n18 時まで       14,568      59,304,643      50,310,130        61,411,611\n24 時まで       26,443      104,741,856     88,867,960        110,237,682\n日次の表        -           104,741,856     88,867,960        110,237,682\n差              -           0               0                 0\n二度届いたイベント：124 件。注文のイベントを、そのまま足した場合：110,919,420 円"
+    }
+   ]
+  },
+  "grant": {
+   "command": "grep -n '^RIGHTS' labs/metrics/grant.py\npython3 labs/metrics/grant.py",
+   "exit": 0,
+   "at": "2026-12-26T08:31:51+09:00",
+   "pages": [
+    {
+     "text": "16:RIGHTS = (\"NAMESPACE_READ_PROPERTIES\", \"TABLE_LIST\", \"TABLE_READ_PROPERTIES\", \"TABLE_READ_DATA\")\n利用者 metrics は、mart の表を読めます。認証情報を Secret の polaris-metrics に保存しました"
+    }
+   ]
+  },
+  "app": {
+   "command": "sed -n '/^def values/,$p' labs/metrics/app.py",
+   "exit": 0,
+   "at": "2026-12-26T08:31:51+09:00",
+   "pages": [
+    {
+     "text": "def values(name: str, first: date, last: date, by: str = \"\"):\n    m = find(name)\n    axes = axes_of(m, by)\n    base, sql = metric.sql_from(m, axes, SPECS, TABLES)   # 定義から作る\n    table = catalog.load_table(TABLES[base].table)\n    db = duckdb.connect()\n    db.register(base, read(table, TABLES[base].time, first, last))\n    got = db.execute(metric.duckdb(sql), {\"first\": first, \"last\": last})\n    names = [column[0] for column in got.description]\n    rows = [dict(zip(names, row)) for row in sorted(got.fetchall(), key=str)]\n    for row in rows:\n        row[\"value\"] = int(row[\"value\"] or 0)\n    return {\"metric\": m.name, \"label\": m.label, \"unit\": m.unit,\n            \"snapshot\": str(table.current_snapshot().snapshot_id),\n            \"rows\": rows}"
+    }
+   ]
+  },
+  "api": {
+   "command": "labs/metrics/up.sh\npython3 labs/metrics/get.py /metrics/gmv/values \\\n  first=2026-09-01 last=2026-11-30\npython3 labs/metrics/get.py /metrics/gmv/values \\\n  first=2026-11-27 last=2026-11-28 by=day\npython3 labs/metrics/get.py /metrics/gmv/values \\\n  first=2026-11-01 last=2026-11-30 by=seller_id",
+   "exit": 0,
+   "at": "2026-12-26T08:32:20+09:00",
+   "pages": [
+    {
+     "text": "service/metrics-api created\ndeployment.apps/metrics-api created\ndeployment \"metrics-api\" successfully rolled out\n流通総額（円）、スナップショット 7412898650655386289\n  7,853,943,003\n流通総額（円）、スナップショット 7412898650655386289\n  2026-11-27  319,330,735\n  2026-11-28  105,938,361\nHTTP 400：流通総額は、seller_id では分けられません。分けられるのは day・category・month"
+    }
+   ]
+  },
+  "forbidden": {
+   "command": "kubectl -n lakehouse exec -i deploy/metrics-api -- \\\n  python - < labs/ch39/forbidden.py",
+   "exit": 0,
+   "at": "2026-12-26T08:32:21+09:00",
+   "pages": [
+    {
+     "text": "mart.daily_gmv：読めました（728 行）\nmarket.orders：断られました（ForbiddenError）\nmarket.sellers：断られました（ForbiddenError）"
+    }
+   ]
+  },
+  "grafana": {
+   "command": "grep -h -A 5 '第39章' labs/monitoring/grafana.yaml |\n  head -3 | cut -c13-\nsed -n '/第39章/,$p' labs/monitoring/datasource.yml\npython3 labs/monitoring/board.py | grep metrics\nkubectl apply -k labs/monitoring | grep -v unchanged\nkubectl -n monitoring rollout status deploy/grafana | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T08:33:28+09:00",
+   "pages": [
+    {
+     "text": "# 指標の API（第39章）を読む部品。取れなくても、ほかの画面は動く\n- name: GF_PLUGINS_PREINSTALL\n  value: yesoreyeram-infinity-datasource@4.1.9\n  # 指標の API（第39章）。JSON を返す API を読む部品 Infinity を使う\n  - name: 指標\n    uid: metrics-api\n    type: yesoreyeram-infinity-datasource\n    jsonData: {allowedHosts: [\"http://metrics-api.lakehouse:8000\"]}\ndashboards/metrics.json：問い 3、パネル 6\nconfigmap/grafana-dashboards-cd69992d2f created\nconfigmap/grafana-provisioning-6d8hdgkd29 created\ndeployment.apps/grafana configured\ndeployment \"grafana\" successfully rolled out"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 39",
+   "exit": 0,
+   "at": "2026-12-26T08:32:39+09:00",
+   "pages": [
+    {
+     "text": "OK  指標の定義：3\nOK  断った定義：3\nOK  API の gmv（円）：7,853,943,003\nOK  API の ordered_amount（円）：8,351,512,721\nOK  API の item_sales（円）：6,640,240,730\nOK  API の利用者が読めない表：2\nOK  Grafana の画面「流通総額」：1"
+    }
+   ]
+  }
+ }
+}

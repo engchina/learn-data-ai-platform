@@ -1,0 +1,18 @@
+# 元の表。仕様からは、ここに書いた表と列だけを使える
+#   time    日付で分けている列。期間を絞るときに使う
+#   unique  一行ずつ違う列。結合してよいのは、この列だけ（行が増えないように）
+orders:
+  table: market.orders
+  time: day
+  unique: order_id
+  columns: {order_id: bigint, user_id: bigint, listing_id: bigint, seller_id: bigint, quantity: int,
+            item_amount: bigint, shipping_fee: bigint, tax: bigint, total_amount: bigint, status: string,
+            ordered_at: timestamp, cancelled_at: timestamp, day: date}
+listings:
+  table: market.listings
+  unique: listing_id
+  columns: {listing_id: int, seller_id: int, title: string, description: string, category: string, price: int, photos: int, listed_on: date}
+sellers:
+  table: market.sellers
+  unique: seller_id
+  columns: {seller_id: int, name: string, kind: string, prefecture: string, registered_on: date, sold_count: int}

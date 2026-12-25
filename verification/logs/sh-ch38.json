@@ -1,0 +1,104 @@
+{
+ "steps": {
+  "graph": {
+   "command": "labs/dataspec/ds.sh graph",
+   "exit": 0,
+   "at": "2026-12-26T07:47:22+09:00",
+   "pages": [
+    {
+     "text": "1 段目  daily_item_sales ← orders\n1 段目  daily_sales ← orders\n1 段目  keiri_sales_by_day ← orders\n1 段目  seller_daily_sales ← orders\n1 段目  seller_monthly_sales ← orders\n1 段目  shop_revenue ← orders\n1 段目  category_daily_sales ← orders、listings\n1 段目  daily_gmv ← orders、listings\n2 段目  top_sellers ← seller_daily_sales、sellers\n2 段目  category_monthly_sales ← category_daily_sales\n2 段目  finance_report ← daily_gmv"
+    }
+   ]
+  },
+  "cycle": {
+   "command": "grep -E '^(name|source)' labs/ch38/bad/*.yaml | sed 's/.*bad.//'\nlabs/dataspec/ds.sh check labs/ch38/bad/*.yaml",
+   "exit": 1,
+   "at": "2026-12-26T07:47:23+09:00",
+   "pages": [
+    {
+     "text": "sales_progress.yaml:name: sales_progress\nsales_progress.yaml:source: sales_target\nsales_target.yaml:name: sales_target\nsales_target.yaml:source: sales_progress\nNG  sales_progress\n    循環しています：sales_progress → sales_target → sales_progress"
+    }
+   ]
+  },
+  "diff": {
+   "command": "cd labs/dataspec/specs\ndiff <(sed 1,3d seller_daily_sales.yaml) <(sed 1,3d shop_revenue.yaml)\ncd ../../..",
+   "exit": 0,
+   "at": "2026-12-26T07:47:23+09:00",
+   "pages": [
+    {
+     "text": "2,3c2,3\n< where: [\"status <> 'cancelled'\"]\n< partition: day\n---\n> where: [\"NOT status = 'cancelled'\"]\n> partition: dt\n5,7c5,7\n<   day:        {key: day}\n<   seller_id:  {key: seller_id}\n<   item_sales: {sum: item_amount}\n---\n>   shop:    {key: seller_id}\n>   dt:      {key: day}\n>   revenue: {sum: item_amount}"
+    }
+   ]
+  },
+  "overlap": {
+   "command": "labs/dataspec/ds.sh overlap\nlabs/dataspec/ds.sh overlap | python3 labs/ch38/answers.py",
+   "exit": 0,
+   "at": "2026-12-26T07:47:25+09:00",
+   "pages": [
+    {
+     "text": "同じ計算　　　daily_sales、keiri_sales_by_day\n同じ計算　　　seller_daily_sales、shop_revenue\n含まれる計算　daily_item_sales は seller_daily_sales から作れる\n含まれる計算　seller_monthly_sales は seller_daily_sales から作れる\n条件と軸が同じ　category_daily_sales、daily_gmv\nOK  同じ計算の組：見つけた 2、埋め込んだ 2\nOK  含まれる計算：見つけた 2、埋め込んだ 2"
+    }
+   ]
+  },
+  "plan": {
+   "command": "labs/dataspec/ds.sh plan",
+   "exit": 0,
+   "at": "2026-12-26T08:20:46+09:00",
+   "pages": [
+    {
+     "text": "中間データを足す：shared_day_category ← orders、listings\n元を替える：category_daily_sales ← shared_day_category（いまは orders、listings）\n元を替える：daily_gmv ← shared_day_category（いまは orders、listings）\n元を替える：daily_item_sales ← seller_daily_sales（いまは orders）\n元を替える：keiri_sales_by_day ← daily_sales（いまは orders）\n元を替える：seller_monthly_sales ← seller_daily_sales（いまは orders）\n元を替える：shop_revenue ← seller_daily_sales（いまは orders）\n計算の中身：すべて前と同じ\n前：データセット 11、元の表を読む回数 listings 2、orders 8、sellers 1\n後：データセット 12、元の表を読む回数 listings 1、orders 3、sellers 1"
+    }
+   ]
+  },
+  "rows": {
+   "command": "labs/lakehouse/sql.sh \"SELECT count(*) AS orders,\n  count(DISTINCT day, category) AS day_category,\n  count(DISTINCT day, o.seller_id) AS day_seller,\n  count(DISTINCT day, o.seller_id, category) AS all_three\nFROM market.orders o JOIN market.listings l USING (listing_id)\nWHERE status <> 'cancelled'\"",
+   "exit": 0,
+   "at": "2026-12-26T07:47:52+09:00",
+   "pages": [
+    {
+     "text": "orders  day_category  day_seller  all_three\n940253  728           321788      527924"
+    }
+   ]
+  },
+  "bundle": {
+   "command": "labs/dataspec/ds.sh build --to mart_check --share --bundle\nsed -n '/^    daily_sales = /,$p' labs/airflow/dags/datasets.py",
+   "exit": 0,
+   "at": "2026-12-26T08:22:51+09:00",
+   "pages": [
+    {
+     "text": "labs/airflow/jobs/datasets.json：86 行\nlabs/airflow/dags/datasets.py：52 行\n    daily_sales = make(\"営業\", \"daily_sales\", \"keiri_sales_by_day\")\n    seller_daily_sales = make(\"分析\",\n        \"seller_daily_sales\",\n        \"daily_item_sales\",\n        \"seller_monthly_sales\",\n        \"shop_revenue\",\n        \"top_sellers\")\n    shared_day_category = make(\"基盤\",\n        \"shared_day_category\",\n        \"category_daily_sales\",\n        \"daily_gmv\",\n        \"category_monthly_sales\",\n        \"finance_report\")"
+    }
+   ]
+  },
+  "measure": {
+   "command": "python3 labs/ch38/measure.py 3\npython3 labs/ch38/compare.py",
+   "exit": 0,
+   "at": "2026-12-26T08:17:34+09:00",
+   "pages": [
+    {
+     "text": "                前         まとめた   一緒に動かす\nデータセット    11         12         12\nSpark のジョブ  11         12         3\n読んだ行        8,448,244  4,355,155  4,355,155\n読んだ量（MB）  133.5      55.9       55.9\n係が働いた秒    81         80         43\n集計の秒        184        184        80\n全体の秒        241        247        74\n全体の秒の、最小と最大：前 226〜243、まとめた 240〜250、一緒に動かす 70〜76\nデータセット            前の行   後の行   違う行\ncategory_daily_sales    728      728      0\ncategory_monthly_sales  24       24       0\ndaily_gmv               728      728      0\ndaily_item_sales        91       91       0\ndaily_sales             91       91       0\nfinance_report          3        3        0\nkeiri_sales_by_day      91       91       0\nseller_daily_sales      321,788  321,788  0\nseller_monthly_sales    14,997   14,997   0\nshop_revenue            321,788  321,788  0\ntop_sellers             5,000    5,000    0"
+    }
+   ]
+  },
+  "switch": {
+   "command": "labs/dataspec/ds.sh build --to mart --share --bundle\nlabs/airflow/deploy.sh\nlabs/airflow/af.sh dags trigger datasets \\\n  -c '{\"period\": \"2026-09-01/2026-11-30\"}' >/dev/null\nlabs/airflow/wait.sh datasets\npython3 labs/ch37/answers.py | grep -c '一致$'",
+   "exit": 0,
+   "at": "2026-12-26T08:24:37+09:00",
+   "pages": [
+    {
+     "text": "labs/airflow/jobs/datasets.json：86 行\nlabs/airflow/dags/datasets.py：52 行\nconfigmap/airflow-dags\nconfigmap/airflow-jobs\n載せました\nsuccess：15\n11"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 38",
+   "exit": 0,
+   "at": "2026-12-26T08:25:23+09:00",
+   "pages": [
+    {
+     "text": "OK  埋め込んだ重複との違い：0\nOK  断った循環：1\nOK  最後の実行で成功したジョブ：3\nOK  合計が正解と一致したデータセット：11\nOK  中間データの行：728"
+    }
+   ]
+  }
+ }
+}
