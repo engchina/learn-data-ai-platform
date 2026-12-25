@@ -1,0 +1,74 @@
+{
+ "steps": {
+  "yunikorn": {
+   "command": "grep -v '^#' labs/ch16/queues.yaml\nkubectl create namespace yunikorn\nkubectl -n yunikorn apply -f labs/ch16/queues.yaml\nhelm repo add yunikorn https://apache.github.io/yunikorn-release \\\n  --force-update\nhelm install yunikorn yunikorn/yunikorn --version 1.10.0 -n yunikorn \\\n  -f labs/ch16/yunikorn-values.yaml | grep STATUS\nkubectl -n yunikorn rollout status deploy/yunikorn-scheduler \\\n  --timeout=5m | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T00:26:55+09:00",
+   "pages": [
+    {
+     "text": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: yunikorn-configs}\ndata:\n  queues.yaml: |\n    partitions:\n      - name: default\n        placementrules:\n          - {name: provided, create: false}   # Pod の印で決める\n        queues:\n          - name: root\n            submitacl: \"*\"\n            queues:\n              - name: batch\n                resources:\n                  guaranteed: {vcore: 6, memory: 12Gi}\n                  max: {vcore: 12, memory: 24Gi}\n              - name: analysis\n                resources:\n                  guaranteed: {vcore: 4800m, memory: 9Gi}\n                  max: {vcore: 9, memory: 18Gi}\n              - name: small      # Step 3 の実験用\n                resources:\n                  max: {vcore: 4, memory: 8Gi}\nnamespace/yunikorn created\nconfigmap/yunikorn-configs created\n\"yunikorn\" has been added to your repositories\nSTATUS: deployed\ndeployment \"yunikorn-scheduler\" successfully rolled out"
+    }
+   ]
+  },
+  "prepare": {
+   "command": "conf=labs/hadoop\nexport COMPOSE_FILE=$conf/compose.yaml:$conf/compose.kind.yaml\nexport COMPOSE_PROFILES=yarn,spark\ndocker compose up -d --force-recreate 2>/dev/null\nkubectl create configmap hadoop-conf --from-file=labs/hadoop/kind-conf\nkubectl apply -f labs/lakehouse/spark-account.yaml\nkubectl patch deploy spark-client --patch-file labs/ch16/client-patch.yaml\nkubectl rollout status deploy/spark-client --timeout=5m | tail -1\ndocker exec shiosai-client bash -c '\nhdfs dfsadmin -safemode wait | cut -c1-20\nhdfs dfs -mkdir -p /shiosai/jobs\nhdfs dfs -put -f /labs/ch09/*.py /labs/ch10/revisit.py /shiosai/jobs'\nsed -n '/^rules/,/^---/p' labs/lakehouse/spark-account.yaml",
+   "exit": 0,
+   "at": "2026-12-25T23:35:33+09:00",
+   "pages": [
+    {
+     "text": "configmap/hadoop-conf created\nserviceaccount/spark created\nrole.rbac.authorization.k8s.io/spark created\nrolebinding.rbac.authorization.k8s.io/spark created\ndeployment.apps/spark-client patched\ndeployment \"spark-client\" successfully rolled out\nSafe mode is OFF in \nSafe mode is OFF in \nrules:\n  - apiGroups: [\"\"]\n    resources: [pods, pods/log, services, configmaps, persistentvolumeclaims]\n    verbs: [get, list, watch, create, update, patch, delete, deletecollection]\n---"
+    }
+   ]
+  },
+  "submit": {
+   "command": "grep -v '^#' labs/ch16/spark.conf | sed 's/  */ /'\nlabs/ch16/submit.sh batch --name daily-sales \\\n  --py-files hdfs:///shiosai/jobs/tables.py \\\n  hdfs:///shiosai/jobs/daily_sales.py",
+   "exit": 0,
+   "at": "2026-12-26T00:27:25+09:00",
+   "pages": [
+    {
+     "text": "spark.master k8s://https://kubernetes.default.svc\nspark.submit.deployMode cluster\nspark.kubernetes.namespace lakehouse\nspark.kubernetes.container.image shiosai-spark:4.1.4\nspark.kubernetes.authenticate.driver.serviceAccountName spark\nspark.kubernetes.scheduler.name yunikorn\nspark.kubernetes.driver.annotation.yunikorn.apache.org/app-id {{APP_ID}}\nspark.kubernetes.executor.annotation.yunikorn.apache.org/app-id {{APP_ID}}\nspark.kubernetes.driverEnv.HADOOP_USER_NAME batch\nspark.executorEnv.HADOOP_USER_NAME batch\nspark.executor.instances 3\nspark.executor.cores 2\nspark.executor.memory 2g\nspark.driver.memory 1g\nspark.eventLog.enabled true\nspark.eventLog.dir hdfs:///spark/events\nspark.sql.session.timeZone Asia/Tokyo\nspark.kubernetes.driver.annotation.prometheus.io/scrape true\nspark.kubernetes.driver.annotation.prometheus.io/port 4040\nspark.kubernetes.driver.annotation.prometheus.io/path /metrics/executors/prometheus\ndaily-sales-a66943a2adcff923-driver：Succeeded\n|       day|    category|orders|item_sales|\n|2026-09-01|        家電|  1159|  36477600|\n|2026-09-01|    スポーツ|  1127|   7755800|\n|2026-09-01|        衣類|  1144|   5380920|\n|2026-09-01|ハンドメイド|  1143|   4273640|\n|2026-09-01|    おもちゃ|  1103|   3209140|\nonly showing top 5 rows\n行数 728  売上の合計 6,640,240,730 円"
+    }
+   ]
+  },
+  "off": {
+   "command": "labs/ch16/gang.sh off 60\nkubectl get pods -l lab=gang-off --no-headers | awk '{print $3}' |\n  sort | uniq -c",
+   "exit": 0,
+   "at": "2026-12-26T00:28:32+09:00",
+   "pages": [
+    {
+     "text": "   1 秒　動いているドライバー 0、計算する係 0、終わったジョブ 0\n  11 秒　動いているドライバー 4、計算する係 0、終わったジョブ 0\n  21 秒　動いているドライバー 4、計算する係 0、終わったジョブ 0\n  32 秒　動いているドライバー 4、計算する係 0、終わったジョブ 0\n  42 秒　動いているドライバー 4、計算する係 0、終わったジョブ 0\n  53 秒　動いているドライバー 4、計算する係 0、終わったジョブ 0\n  63 秒　動いているドライバー 4、計算する係 0、終わったジョブ 0\n     12 Pending\n      4 Running"
+    }
+   ]
+  },
+  "on": {
+   "command": "kubectl delete pod -l lab=gang-off | wc -l\ngrep -v '^#' labs/ch16/gang.conf | sed 's/.*org.//; s/  */ /' |\n  fold -sw 76\nlabs/ch16/gang.sh on 300",
+   "exit": 0,
+   "at": "2026-12-26T00:29:53+09:00",
+   "pages": [
+    {
+     "text": "16\ntask-group-name driver\ntask-group-name executor\nschedulingPolicyParameters placeholderTimeoutInSeconds=300 \ngangSchedulingStyle=Hard\ntask-groups [{\"name\": \"driver\", \"minMember\": 1, \"minResource\": {\"cpu\": \"1\", \n\"memory\": \"1408Mi\"}}, {\"name\": \"executor\", \"minMember\": 3, \"minResource\": \n{\"cpu\": \"1\", \"memory\": \"1408Mi\"}}]\n   0 秒　動いているドライバー 0、計算する係 0、終わったジョブ 0\n  11 秒　動いているドライバー 1、計算する係 3、終わったジョブ 0\n  21 秒　動いているドライバー 1、計算する係 0、終わったジョブ 1\n  32 秒　動いているドライバー 1、計算する係 0、終わったジョブ 1\n  42 秒　動いているドライバー 1、計算する係 3、終わったジョブ 2\n  53 秒　動いているドライバー 1、計算する係 0、終わったジョブ 3\n  63 秒　動いているドライバー 1、計算する係 0、終わったジョブ 3\n  73 秒　動いているドライバー 0、計算する係 0、終わったジョブ 4"
+    }
+   ]
+  },
+  "compare": {
+   "command": "python3 labs/ch16/compare.py 3",
+   "exit": 0,
+   "at": "2026-12-26T00:21:00+09:00",
+   "pages": [
+    {
+     "text": "3 回ずつの中央値（最小〜最大）\ndaily_sales を YARN で：全体 22.8（21.7〜22.8） 秒\n  始まる前 5.3（5.3〜5.3）、アプリ 16.4（15.8〜16.5）、終わった後 1.0（0.6〜1.1） 秒\n  係がそろうまで 5.4（4.7〜5.5） 秒、68.4（67.8〜68.7） コア秒\ndaily_sales を Kubernetes で：全体 29.2（29.1〜30.1） 秒\n  始まる前 8.9（8.7〜8.9）、アプリ 16.8（16.7〜17.4）、終わった後 3.7（3.5〜3.8） 秒\n  係がそろうまで 6.1（6.0〜6.1） 秒、65.2（64.0〜67.8） コア秒\nrevisit を YARN で：全体 41.8（40.8〜42.8） 秒\n  始まる前 5.5（5.4〜5.8）、アプリ 33.9（33.4〜35.3）、終わった後 2.1（2.0〜2.1） 秒\n  係がそろうまで 4.4（4.3〜4.5） 秒、177.6（173.5〜186.5） コア秒\nrevisit を Kubernetes で：全体 49.2（47.1〜49.3） 秒\n  始まる前 9.2（8.6〜9.3）、アプリ 37.0（34.5〜37.5）、終わった後 3.1（3.0〜3.3） 秒\n  係がそろうまで 6.1（6.0〜6.1） 秒、185.7（170.4〜188.3） コア秒"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 16",
+   "exit": 0,
+   "at": "2026-12-26T00:29:56+09:00",
+   "pages": [
+    {
+     "text": "OK  キュー：root.analysis root.batch root.small\nOK  Kubernetes で作った集計の合計（円）：6640240730\nOK  まとめて割り当てて、終わったジョブ：4"
+    }
+   ]
+  }
+ }
+}

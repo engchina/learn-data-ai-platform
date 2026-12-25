@@ -1,0 +1,9 @@
+{
+ "ch16/01_yunikorn-queues.png": {"boxes": [
+   {"box": [570, 252, 793, 308], "badge": "right"},
+   {"box": [1140, 272, 1476, 336], "badge": "left"},
+   {"box": [1230, 384, 1476, 482], "badge": "left"}]},
+ "ch16/02_yunikorn-apps.png": {"boxes": [
+   {"box": [650, 220, 1500, 268], "badge": "left"},
+   {"box": [650, 390, 1500, 438], "badge": "left"}]}
+}

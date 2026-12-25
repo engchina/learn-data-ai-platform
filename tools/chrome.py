@@ -8,6 +8,7 @@ Chrome のデバッグ用のポートは Windows の 127.0.0.1 だけで待ち�
 
 使い方:
     python3 tools/chrome.py open [URL]   # 撮影用のプロファイルで Windows の Chrome を開く（ふだんの Chrome とは別）
+    （順番を守る。先に bridge を動かすと、WSL の中継が Windows 側の 9333 を先に取り、Chrome につながらない）
     python3 tools/chrome.py bridge       # 中継する（撮影の間、動かしておく。Ctrl+C で終わる）
     uv run --with playwright --with pillow python tools/shoot.py tabs   # 別の端末で
 """

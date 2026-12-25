@@ -19,6 +19,7 @@
 | 第13章 | 2026年12月25日 | [ch13.md](ch13.md)、`logs/sh-ch13.json` |
 | 第14章 | 2026年12月25日 | [ch14.md](ch14.md)、`logs/sh-ch14.json` |
 | 第15章 | 2026年12月25日 | [ch15.md](ch15.md)、`logs/sh-ch15.json` |
+| 第16章 | 2026年12月26日 | [ch16.md](ch16.md)、`logs/sh-ch16.json` |
 | 第42章 | 2026年12月25日 | [ch42.md](ch42.md)、`logs/sh-ch42.json` |
 | 第54章 | 2026年12月25日 | [ch54.md](ch54.md)、`logs/sh-ch54.json` |
 
