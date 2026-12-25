@@ -30,17 +30,17 @@
 
 ## 环境
 
-- 在 tom 的 PC 上跑：WSL2 的 Ubuntu-22.04 里的 Docker 和 kind。版本以 `design/03-環境と前提.md` 的表为准，不擅自升级。
+- 在开发用的机器上，用 Linux（Windows 上是 WSL2）里的 Docker 和 kind 跑。机器的实际配置记在 `design/03-環境と前提.md` 第 2 节，没记就先测了再写进去。版本以 `design/03-環境と前提.md` 的表为准，不擅自升级。
 - 对象存储用 RustFS（tom 指定，不用 MinIO）。
-- WSL 里还有 tom 的其他容器（`oracle-*`、`tei-*` 等）。不要停止、删除或改动它们；不运行 `docker system prune` 这类会波及它们的命令。
+- 机器上可能有 tom 的其他容器，开工前先用 `docker ps -a` 看一遍。名字不以 `shiosai-` 开头的，不要停止、删除或改动；不运行 `docker system prune` 这类会波及它们的命令。
 - 本书建的集群、容器、卷一律以 `shiosai-` 开头。书里的故障实验（停 Broker、断网等）只对这些做。
 - 没有 tom 明确同意，不删除任何环境资源（整个集群、数据卷、镜像）。
-- 改动 `.wslconfig`、驱动、系统设置之前先问 tom。
+- 改动 WSL2 的内存设置（`.wslconfig`）、驱动、系统设置之前先问 tom。
 - 向上游开源项目提 issue、PR 或评论之前先问 tom。
 - 只为截图打开的表单，截完就取消，不保存。
-- 浏览器用 Windows 上的 Chrome，不用 Claude 内置的浏览器。截图用专用的 Chrome（CDP 端口 9333）+ `tools/shoot.py`，不用 Claude in Chrome 的截图（会缩小，还会带上调试提示条）。端口 9333 和 learn-oracle-graph 等书共用，同一时间只能有一个会话截图。
+- 浏览器用开发机上的 Chrome，不用 Claude 内置的浏览器。截图用专用的 Chrome（CDP 端口 9333）+ `tools/shoot.py`，不用 Claude in Chrome 的截图（会缩小，还会带上调试提示条）。如果同一台机器上还有别的书在用端口 9333，同一时间只能有一个会话截图。
 
 ## 构建
 
-- 本地没有 Noto CJK 字体，不提交本地组的 PDF。要更新 `book/` 的 PDF 时，手动运行 Actions 的 book 工作流，并选 commit=true。
+- 不提交本地组的 PDF（字体要和 CI 的 Noto CJK 一致）。要更新 `book/` 的 PDF 时，手动运行 Actions 的 book 工作流，并选 commit=true。
 - 部的名称和目录要在三处保持一致：`design/01-章立て.md`、`tools/publish.py` 的 `PARTS`/`PART_NOTES`、`tools/make_skeleton.py` 的 `PART_DIRS`。

@@ -10,12 +10,13 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 - step by step 的动手教材，边做边学。
 - 写作和截图的要求与 learn-oracle-graph 相同。
 
-招聘图片、岗位与职位说明的来源在 `raw/requirements/`（只在本机，不进 Git）。要求已用自己的话整理进 `design/08-募集要件対応表.md`。
+招聘图片、岗位与职位说明的来源在 `raw/requirements/`（不进 Git，用 zip 单独传递，见下面的「换机器」）。要求已用自己的话整理进 `design/08-募集要件対応表.md`。
 
 ## 现在的状态
 
-- 本地 `E:\workspace\learn-data-ai-platform`，分支 main，只有本地提交。**没有建 GitHub 仓库。**
-- 已有：规则（`CLAUDE.md`）、设计（`design/00〜08`）、工具（`tools/`）、版式（`book/print.css`）、CI（`.github/workflows/book.yml`，还没在 GitHub 上跑过）。
+- GitHub：`engchina/learn-data-ai-platform`（**私有**），分支 main。
+- 设计是在另一台 PC 上做的，那台配置不够。**从现在起在新机器上开发**，新机器的配置还没有记录。
+- 已有：规则（`CLAUDE.md`）、设计（`design/00〜08`）、工具（`tools/`）、版式（`book/print.css`）、CI（`.github/workflows/book.yml`）。
 - 还没有：章节骨架（`course/`）、数据（`data/`）、图、示例代码。**没有在实机上搭过任何组件。**
 - 已在临时副本里试过：`check.py`、`fill_results.py --check` 通过；`make_skeleton.py` 能生成 55 章骨架；`publish.py` 能组出 PDF，版面检查通过；01 和 08 的要求编号双向一致。
 
@@ -30,7 +31,16 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 | 招聘 | 书里不提海报和招聘的事 |
 | 篇幅 | 9 部 55 章，一册，章节按 `design/01` 的方案 |
 
-除此之外（书名、题材「しおさいマーケット」、只用本机、版本组合等）都是 Claude 的方案，tom 还没有确认。
+除此之外（书名、题材「しおさいマーケット」、只用一台机器不用云、版本组合等）都是 Claude 的方案，tom 还没有确认。
+
+## 换机器：在新机器上的准备
+
+1. 克隆仓库：`gh repo clone engchina/learn-data-ai-platform`（私有仓库，先由 tom 登录 `gh`）。
+2. 把 `learn-data-ai-platform-raw.zip` 解压到仓库的根目录，得到 `raw/requirements/`。`raw/` 已在 `.gitignore` 里，不会被提交。没有这个 zip 也能开工，只是看不到招聘图片和来源链接。
+3. 装 Python 3.12、uv、Chrome，运行 `python tools/check.py`，应显示「問題はありません」。
+4. 测机器的配置，填进 `design/03-環境と前提.md` 第 2 节的表。
+5. 运行 `docker ps -a`，确认有没有 tom 的其他容器，不要动它们。
+6. 需要参考成书的写法时，看公开仓库 `engchina/learn-oracle-graph`（例如 `course/02-sql-pgq/ch07.md`）。
 
 ## 调研得到的结论
 
@@ -41,7 +51,7 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 
 ## 下一步（按顺序）
 
-1. 请 tom 确认 `design/07-未決事項.md` 的「著者に決めてもらうこと」，至少先定 1〜2（环境、WSL2 内存）。tom 说过这两项另定。
+1. 请 tom 确认 `design/07-未決事項.md` 的「著者に決めてもらうこと」，至少先定 1〜2（环境、开发用的机器）。
 2. 章节数量已定。如果环境的结论影响了某些 Step，修改 `design/01` 和 `design/08`。改了部的名称，还要改 `tools/publish.py` 和 `tools/make_skeleton.py`。
 3. 在实机上打通 `design/03` 第 4 节第 2 项的一条纵线：Kafka → Flink → Iceberg（Polaris + RustFS）→ Spark。**通过之前不要写第3部以后的正文**，不通就先改版本表。
 4. 运行 `python tools/make_skeleton.py` 生成骨架。已有的章节不会被覆盖。
@@ -51,15 +61,15 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 ## 需要 tom 做的
 
 - 回答待定事项。
-- 决定是否增加 WSL2 的内存（PC 有 63GB，WSL2 现在是 31GB，其他容器占了一部分）。
-- 建 GitHub 仓库的时机，以及是否公开。
+- 在新机器上登录 GitHub 和 Claude Code。用 WSL2 的话，决定分给它多少内存。
+- 决定什么时候公开仓库。公开前先处理 `design/07` 里写的招聘相关内容。
 
 ## 从之前的书学到、这里也用得上的经验
 
 - **实机确认先于写作**：设计里的画面和名称常和实机不同。先确认，改 `design/01`，再写。
 - **后面章节要用的画面**当场截图，环境变了就很难补。
 - **注记**：撮影原图放 `raw/clean/chNN/`，框的位置写在 `tools/annotations/chNN.json`，用 `tools/annotate.py` 生成到 `images/`。不要手工改图。
-- **PDF**：本地没有 Noto CJK，不提交本地组的 PDF。要更新时手动运行 Actions 的 book 工作流，选 commit=true。
+- **PDF**：不提交本地组的 PDF。要更新时手动运行 Actions 的 book 工作流，选 commit=true。
 - **Qiita 写作风格**（以后写介绍文章时用）：
   - 标题格式「【製品名】主題：副題」。
   - 开头写「初めに」，用 note info 写确认时的日期，再「先に結論」用表格。
