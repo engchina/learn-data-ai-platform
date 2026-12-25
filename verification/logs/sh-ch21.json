@@ -1,0 +1,144 @@
+{
+ "steps": {
+  "dump": {
+   "command": "labs/ch21/state.sh clicks\nlabs/ch21/dump.sh clicks 0 | cut -c1-150",
+   "exit": 0,
+   "at": "2026-12-26T03:20:42+09:00",
+   "pages": [
+    {
+     "text": "  0  リーダー: 2  複製: 2,1,0  ISR: 0,1,2  Elr: \n  1  リーダー: 1  複製: 1,0,2  ISR: 0,1,2  Elr: \n  2  リーダー: 0  複製: 0,2,1  ISR: 0,1,2  Elr: \n  3  リーダー: 1  複製: 1,2,0  ISR: 0,1,2  Elr: \n  4  リーダー: 2  複製: 2,0,1  ISR: 0,1,2  Elr: \n  5  リーダー: 0  複製: 0,1,2  ISR: 0,1,2  Elr: \n== ファイル（使っているバイト数）\n   4096 00000000000000000000.index\n1843200 00000000000000000000.log\n   4096 00000000000000000000.timeindex\n   4096 00000000000000009997.snapshot\n   4096 leader-epoch-checkpoint\n   4096 partition.metadata\n== 00000000000000000000.log の、イベントのまとまり\noffset 0〜5430（5431 件） 位置 0 大きさ 999821 送り手 0 通し番号 0〜\noffset 5431〜9996（4566 件） 位置 999821 大きさ 840881 送り手 0 通し番号 5431〜\n== はじめのイベント\n| offset: 0 CreateTime: 1798216584356 keySize: 4 valueSize: 167 sequence: 0 key: 3660 payload: {\"event_id\":\"c8900000011\",\"type\":\"view\",\"user_id\":3660,\n== 00000000000000000000.index\noffset: 9996 position: 999821"
+    }
+   ]
+  },
+  "board": {
+   "command": "kubectl apply -k labs/monitoring | grep -v unchanged\nkubectl -n monitoring rollout status deploy/grafana | tail -1\nlabs/kafka/run.sh kafka-topics --create --topic trial-steady \\\n  --partitions 6 --replication-factor 3",
+   "exit": 0,
+   "at": "2026-12-26T03:20:57+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/grafana configured\ndeployment \"grafana\" successfully rolled out\nCreated topic trial-steady."
+    }
+   ]
+  },
+  "stop": {
+   "command": "kubectl -n kafka scale deploy/strimzi-cluster-operator --replicas=0\nlabs/kafka/run.sh labs/ch21/steady.py trial-steady 40 > /tmp/steady &\nsleep 12\nkubectl -n kafka delete pod shiosai-kafka-broker-0\nlabs/ch21/state.sh trial-steady\nwait\ncat /tmp/steady",
+   "exit": 0,
+   "at": "2026-12-26T03:21:38+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/strimzi-cluster-operator scaled\npod \"shiosai-kafka-broker-0\" deleted from kafka namespace\n  0  リーダー: 1  複製: 1,0,2  ISR: 1,2  Elr: \n  1  リーダー: 2  複製: 0,2,1  ISR: 2,1  Elr: \n  2  リーダー: 2  複製: 2,1,0  ISR: 2,1  Elr: \n  3  リーダー: 2  複製: 2,1,0  ISR: 2,1  Elr: \n  4  リーダー: 1  複製: 1,0,2  ISR: 1,2  Elr: \n  5  リーダー: 2  複製: 0,2,1  ISR: 2,1  Elr: \n送った 12,000  届いた 12,000  失敗 0   残っていた 12,000  重なった 0\n届くまで：中央値 8 ミリ秒、最大 0.7 秒\nいちばん長い途切れ：0 番 0.1 秒、1 番 0.7 秒、2 番 0.5 秒、3 番 0.5 秒、4 番 0.1 秒、5 番 0.7 秒"
+    }
+   ]
+  },
+  "crash": {
+   "command": "kubectl -n kafka scale deploy/strimzi-cluster-operator --replicas=1\nkubectl -n kafka rollout status deploy/strimzi-cluster-operator | tail -1\nkubectl -n kafka wait pod/shiosai-kafka-broker-0 --for=create \\\n  --timeout=2m >/dev/null\nkubectl -n kafka wait pod/shiosai-kafka-broker-0 --for=condition=Ready \\\n  --timeout=3m\nlabs/kafka/run.sh kafka-leader-election --election-type preferred \\\n  --all-topic-partitions | cut -c1-54\nlabs/kafka/run.sh labs/ch21/steady.py trial-steady 40 > /tmp/steady &\nsleep 12\nlabs/ch21/crash.sh shiosai-kafka-broker-1\nwait\ncat /tmp/steady",
+   "exit": 0,
+   "at": "2026-12-26T03:22:56+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/strimzi-cluster-operator scaled\ndeployment \"strimzi-cluster-operator\" successfully rolled out\npod/shiosai-kafka-broker-0 condition met\nSuccessfully completed leader election (PREFERRED) for\nshiosai-kafka-broker-1 を落としました\n送った 12,000  届いた 12,000  失敗 0   残っていた 12,000  重なった 0\n届くまで：中央値 8 ミリ秒、最大 9.3 秒\nいちばん長い途切れ：0 番 9.3 秒、1 番 8.6 秒、2 番 8.6 秒、3 番 8.6 秒、4 番 9.4 秒、5 番 8.6 秒"
+    }
+   ]
+  },
+  "two": {
+   "command": "kubectl -n kafka scale deploy/strimzi-cluster-operator --replicas=0\nlabs/kafka/run.sh labs/ch21/steady.py trial-steady 200 > /tmp/steady &\nsleep 25\nkubectl -n kafka delete pod shiosai-kafka-broker-0\nsleep 45\nkubectl -n kafka delete pod shiosai-kafka-broker-1\nsleep 5\nlabs/ch21/state.sh trial-steady\necho \"== 書く\"\necho x | labs/kafka/run.sh kafka-console-producer --topic trial-steady \\\n  --request-timeout-ms 5000 2>&1 | grep -o 'NotEnough.*' | head -1\necho \"== パーティションを指定して読む\"\nlabs/kafka/run.sh kafka-console-consumer --topic clicks --partition 0 \\\n  --offset 0 --max-messages 1 2>/dev/null | cut -c1-60\necho \"== グループで読む\"\nlabs/kafka/run.sh read.py clicks-reader clicks analysis-two",
+   "exit": 1,
+   "at": "2026-12-26T03:25:01+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/strimzi-cluster-operator scaled\npod \"shiosai-kafka-broker-0\" deleted from kafka namespace\npod \"shiosai-kafka-broker-1\" deleted from kafka namespace\n  0  リーダー: 2  複製: 1,0,2  ISR: 2  Elr: 1\n  1  リーダー: 2  複製: 0,2,1  ISR: 2  Elr: 1\n  2  リーダー: 2  複製: 2,1,0  ISR: 2  Elr: 1\n  3  リーダー: 2  複製: 2,1,0  ISR: 2  Elr: 1\n  4  リーダー: 2  複製: 1,0,2  ISR: 2  Elr: 1\n  5  リーダー: 2  複製: 0,2,1  ISR: 2  Elr: 1\n== 書く\nNotEnoughReplicasException: Messages are rejected since there are fewer in-sync replicas than required.\n== パーティションを指定して読む\n{\"event_id\":\"c8900000011\",\"type\":\"view\",\"user_id\":3660,\"list\n== グループで読む\n30 秒待っても、何も届きません\ncommand terminated with exit code 1"
+    }
+   ]
+  },
+  "back": {
+   "command": "kubectl -n kafka scale deploy/strimzi-cluster-operator --replicas=1\nwait\ncat /tmp/steady\nlabs/kafka/run.sh kafka-leader-election --election-type preferred \\\n  --all-topic-partitions | cut -c1-54\nlabs/ch21/state.sh trial-steady",
+   "exit": 0,
+   "at": "2026-12-26T03:26:22+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/strimzi-cluster-operator scaled\n送った 60,000  届いた 60,000  失敗 0   残っていた 60,000  重なった 0\n届くまで：中央値 7 ミリ秒、最大 69.3 秒\nいちばん長い途切れ：0 番 69.0 秒、1 番 69.2 秒、2 番 69.1 秒、3 番 68.9 秒、4 番 69.3 秒、5 番 69.1 秒\nSuccessfully completed leader election (PREFERRED) for\n  0  リーダー: 1  複製: 1,0,2  ISR: 0,1,2  Elr: \n  1  リーダー: 0  複製: 0,2,1  ISR: 0,1,2  Elr: \n  2  リーダー: 2  複製: 2,1,0  ISR: 0,1,2  Elr: \n  3  リーダー: 2  複製: 2,1,0  ISR: 0,1,2  Elr: \n  4  リーダー: 1  複製: 1,0,2  ISR: 0,1,2  Elr: \n  5  リーダー: 0  複製: 0,2,1  ISR: 0,1,2  Elr:"
+    }
+   ]
+  },
+  "quorum": {
+   "command": "quorum() {\n  labs/kafka/run.sh kafka-metadata-quorum describe --status 2>/dev/null |\n    awk '/LeaderId/ { print $2 }'\n}\nmake_topic() {\n  timeout 80 labs/kafka/run.sh kafka-topics --create --topic $1 \\\n    --partitions 1 --replication-factor 3 2>&1 |\n    grep -oE 'Created topic.*|TimeoutException' | head -1\n}\necho \"責任者：$(quorum)\"\nkubectl -n kafka scale deploy/strimzi-cluster-operator --replicas=0\nlabs/kafka/run.sh labs/ch21/steady.py trial-steady 150 > /tmp/steady &\nsleep 10\necho \"== 一台止める\"\nkubectl -n kafka delete pod shiosai-kafka-controller-$(quorum)\nsleep 5\necho \"責任者：$(quorum)\"\nmake_topic trial-one-down\necho \"== 二台目を止める\"\nkubectl -n kafka delete pod shiosai-kafka-controller-$(quorum)\nsleep 5\nmake_topic trial-two-down\nlabs/kafka/run.sh read.py clicks-reader clicks analysis-quorum",
+   "exit": 0,
+   "at": "2026-12-26T03:28:20+09:00",
+   "pages": [
+    {
+     "text": "責任者：4\ndeployment.apps/strimzi-cluster-operator scaled\n== 一台止める\npod \"shiosai-kafka-controller-4\" deleted from kafka namespace\n責任者：3\nCreated topic trial-one-down.\n== 二台目を止める\npod \"shiosai-kafka-controller-3\" deleted from kafka namespace\nTimeoutException\n読んだ 64,184 件、event_id の種類 63,850、二度以上 334（6.4 秒）"
+    }
+   ]
+  },
+  "quorum-back": {
+   "command": "kubectl -n kafka scale deploy/strimzi-cluster-operator --replicas=1\nwait\ncat /tmp/steady\necho \"責任者：$(quorum)\"\nmake_topic trial-back",
+   "exit": 0,
+   "at": "2026-12-26T03:29:01+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/strimzi-cluster-operator scaled\n送った 45,000  届いた 45,000  失敗 0   残っていた 45,000  重なった 0\n届くまで：中央値 7 ミリ秒、最大 0.6 秒\nいちばん長い途切れ：0 番 0.0 秒、1 番 0.1 秒、2 番 0.0 秒、3 番 0.0 秒、4 番 0.0 秒、5 番 0.1 秒\n責任者：5\nCreated topic trial-back."
+    }
+   ]
+  },
+  "small": {
+   "command": "labs/ch21/disk.sh make 300M\nkubectl -n kafka apply -f labs/ch21/small.yaml\nkubectl -n kafka wait kafka/shiosai-small --for=condition=Ready \\\n  --timeout=5m\nsmall=\"kubectl -n kafka exec shiosai-small-one-0 -c kafka --\"\n$small /opt/kafka/bin/kafka-topics.sh --create --topic big \\\n  --bootstrap-server localhost:9092 --partitions 1",
+   "exit": 0,
+   "at": "2026-12-26T03:29:31+09:00",
+   "pages": [
+    {
+     "text": " Size  Used Avail Use%\n 272M   89K  268M   1%\nstorageclass.storage.k8s.io/small created\npersistentvolume/small-disk created\nkafkanodepool.kafka.strimzi.io/one created\nkafka.kafka.strimzi.io/shiosai-small created\nkafka.kafka.strimzi.io/shiosai-small condition met\nCreated topic big."
+    }
+   ]
+  },
+  "full": {
+   "command": "labs/kafka/run.sh labs/ch21/fill.py send 60000 --new\nlabs/ch21/disk.sh show\nkubectl -n kafka get pod shiosai-small-one-0\nkubectl -n kafka logs shiosai-small-one-0 --previous |\n  grep -E -A1 'ERROR' | sed -E 's/^.{20}//' | cut -c1-110",
+   "exit": 0,
+   "at": "2026-12-26T03:31:09+09:00",
+   "pages": [
+    {
+     "text": "書けた 27,833 件（約 278 MB）、失敗 {'_MSG_TIMED_OUT': 9150}、97 秒\n Size  Used Avail Use%\n 272M  268M   16K 100%\nNAME                  READY   STATUS    RESTARTS      AGE\nshiosai-small-one-0   0/1     Running   2 (16s ago)   2m6s\nERROR [data-plane-kafka-request-handler-6] LogDirFailureChannel:61 - Error while appending records to big-0 in\n No space left on device\n--\nERROR [LogDirFailureHandler] LogManager:417 - Shutdown broker because all log dirs in /var/lib/kafka/data-0/ka"
+    }
+   ]
+  },
+  "grow": {
+   "command": "labs/ch21/disk.sh grow 600M\nkubectl -n kafka wait pod/shiosai-small-one-0 --for=condition=Ready \\\n  --timeout=5m\nlabs/kafka/run.sh labs/ch21/fill.py count",
+   "exit": 0,
+   "at": "2026-12-26T03:31:27+09:00",
+   "pages": [
+    {
+     "text": " Size  Used Avail Use%\n 553M  268M  282M  49%\npod/shiosai-small-one-0 condition met\n書けたと言われた 27,833 件、残っている 27,833 件、欠けた 0 件"
+    }
+   ]
+  },
+  "quota": {
+   "command": "kubectl -n kafka patch kafka shiosai-small --type merge -p '{\"spec\":\n  {\"kafka\": {\"quotas\": {\"type\": \"strimzi\",\n  \"minAvailableBytesPerVolume\": 157286400}}}}'\nsleep 20\nkubectl -n kafka wait kafka/shiosai-small --for=condition=Ready \\\n  --timeout=5m\nlabs/kafka/run.sh labs/ch21/fill.py send 60000 --rate 150\nlabs/ch21/disk.sh show\nkubectl -n kafka get pod shiosai-small-one-0",
+   "exit": 0,
+   "at": "2026-12-26T03:34:21+09:00",
+   "pages": [
+    {
+     "text": "kafka.kafka.strimzi.io/shiosai-small patched\nkafka.kafka.strimzi.io/shiosai-small condition met\n書けた 19,187 件（約 192 MB）、失敗 {'_MSG_TIMED_OUT': 2506}、148 秒\n Size  Used Avail Use%\n 553M  453M   97M  83%\nNAME                  READY   STATUS    RESTARTS   AGE\nshiosai-small-one-0   1/1     Running   0          2m52s"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 21",
+   "exit": 0,
+   "at": "2026-12-26T03:34:36+09:00",
+   "pages": [
+    {
+     "text": "OK  複製が足りないパーティション：0\nOK  そろっているコントローラー：3\nOK  Grafana の画面：Kafka の状態\nOK  orders-events の件数：26,443"
+    }
+   ]
+  },
+  "clean": {
+   "command": "labs/kafka/run.sh kafka-topics --delete --topic 'trial-.*'\nkubectl -n kafka delete kafka/shiosai-small kafkanodepool/one\nkubectl -n kafka wait pod/shiosai-small-one-0 --for=delete --timeout=2m\nkubectl -n kafka delete pvc -l strimzi.io/cluster=shiosai-small\nkubectl delete pv/small-disk storageclass/small\nlabs/ch21/disk.sh remove\nkubectl -n kafka get pods | grep -c shiosai-kafka",
+   "exit": 0,
+   "at": "2026-12-26T03:34:41+09:00",
+   "pages": [
+    {
+     "text": "kafka.kafka.strimzi.io \"shiosai-small\" deleted from kafka namespace\nkafkanodepool.kafka.strimzi.io \"one\" deleted from kafka namespace\npod/shiosai-small-one-0 condition met\npersistentvolumeclaim \"data-0-shiosai-small-one-0\" deleted from kafka namespace\npersistentvolume \"small-disk\" deleted\nstorageclass.storage.k8s.io \"small\" deleted\n7"
+    }
+   ]
+  }
+ }
+}
