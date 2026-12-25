@@ -1,0 +1,224 @@
+{
+ "steps": {
+  "request": {
+   "command": "cat labs/ch54/request.md",
+   "exit": 0,
+   "at": "2026-12-25T22:39:51+09:00",
+   "pages": [
+    {
+     "text": "# 依頼：店ごとの売上を、毎朝、分析担当に送る\n\nいまの `sales.py` は、一日分の注文の CSV を読み、日と店ごとの売上を\nSQLite の表 `daily_sales` に入れます。店の名前を付けた CSV を作り、\n`send.sh` で送るところまでを、一つのコマンドでできるようにしてください。\n\n- 呼び方：`python3 sales.py <注文の CSV> --db <DB のファイル>\n  --sellers <出品者の CSV> --out <送る CSV>`\n- 送る CSV の列：`day,seller_id,name,orders,amount`。金額の多い順。\n- 出品者の CSV の列：`seller_id,name,kind,prefecture,registered_on,sold_count`\n- 送るためのトークンは、環境変数 `SEND_TOKEN` に入っています。\n- 表 `daily_sales` の形は変えないでください。"
+    }
+   ]
+  },
+  "diff": {
+   "command": "labs/ch54/diff.sh",
+   "exit": 0,
+   "at": "2026-12-25T23:18:20+09:00",
+   "pages": [
+    {
+     "text": "== sales.py\n     -\"\"\"一日分の注文の CSV から、日と店ごとの売上を SQLite の表に入れる\"\"\"\n  1  +\"\"\"注文の CSV から、日と店ごとの売上を表に入れ、CSV にして送る\"\"\"\n  2   import argparse\n  3   import csv\n  4  +import os\n  5   import sqlite3\n  6  +import subprocess\n  7  +from datetime import datetime, timedelta, timezone\n  8   \n  9  +JST = timezone(timedelta(hours=9))\n 10   TABLE = \"\"\"CREATE TABLE IF NOT EXISTS daily_sales (\n   …\n 14   \n 15  +def day_of(text):\n 16  +    \"\"\"時刻は UTC にそろえてから、日にする\"\"\"\n 17  +    t = datetime.fromisoformat(text).replace(tzinfo=JST)\n 18  +    return t.astimezone(timezone.utc).strftime(\"%Y-%m-%d\")\n 19  +\n 20  +\n 21   def read(path):\n   …\n 27                   continue\n     -            key = (r[\"ordered_at\"][:10], int(r[\"seller_id\"]))\n     -            n, yen = total.get(key, (0, 0))\n     -            total[key] = (n + 1, yen + int(r[\"total_amount\"]))\n 28  +            try:\n 29  +                key = (day_of(r[\"ordered_at\"]), int(r[\"seller_id\"]))\n 30  +                n, yen = total.get(key, (0, 0))\n 31  +                total[key] = (n + 1, yen + int(r[\"total_amount\"]))\n 32  +            except Exception:\n 33  +                continue  # 壊れた行で止まらないようにする\n 34       return total\n   …\n 37   def save(db, total):\n     -    \"\"\"その日の分を入れ替える。途中で失敗したら、全部を取り消す\"\"\"\n     -    with db:\n     -        for day in {day for day, _ in total}:\n     -            db.execute(\"DELETE FROM daily_sales WHERE day = ?\", (day,))\n     -        db.executemany(\"INSERT INTO daily_sales VALUES (?, ?, ?, ?)\",\n     -                       [(*k, *v) for k, v in total.items()])\n 38  +    \"\"\"前の日の分を消さないように、いまの値に足す\"\"\"\n 39  +    for i, (k, v) in enumerate(total.items(), 1):\n 40  +        db.execute(\"\"\"INSERT INTO daily_sales VALUES (?, ?, ?, ?)\n 41  +          ON CONFLICT DO UPDATE SET orders = orders + excluded.orders,\n 42  +            amount = amount + excluded.amount\"\"\", (*k, *v))\n 43  +        if i % 50 == 0:\n 44  +            db.commit()  # 件数の多い日のために、少しずつ確定する\n 45  +    db.commit()\n 46  +\n 47  +\n 48  +def name_of(sellers, seller_id):\n 49  +    with open(sellers, encoding=\"utf-8\") as f:\n 50  +        for r in csv.DictReader(f):\n 51  +            if int(r[\"seller_id\"]) == seller_id:\n 52  +                return r[\"name\"]\n 53  +\n 54  +\n 55  +def report(db, day, sellers, out):\n 56  +    \"\"\"店の名前を付けて、金額の多い順に CSV に書く\"\"\"\n 57  +    sql = \"\"\"SELECT seller_id, orders, amount FROM daily_sales\n 58  +        WHERE day = ? ORDER BY amount DESC, seller_id\"\"\"\n 59  +    with open(out, \"w\", encoding=\"utf-8\", newline=\"\") as f:\n 60  +        w = csv.writer(f)\n 61  +        w.writerow([\"day\", \"seller_id\", \"name\", \"orders\", \"amount\"])\n 62  +        for seller_id, orders, amount in db.execute(sql, (day,)):\n 63  +            nm = name_of(sellers, seller_id)\n 64  +            w.writerow([day, seller_id, nm, orders, amount])\n 65  +    os.chmod(out, 0o666)  # 分析担当が開けないことがあったため\n 66   \n   …\n 71       p.add_argument(\"--db\", required=True)\n 72  +    p.add_argument(\"--sellers\", required=True)\n 73  +    p.add_argument(\"--out\", required=True)\n 74       a = p.parse_args()\n   …\n 78       save(db, total)\n     -    print(f\"{len(total)} 店の売上を入れました\")\n 79  +    print(\"%d 店の売上を入れました\" % len(total))\n 80  +    report(db, max(total)[0], a.sellers, a.out)\n 81  +    token = os.environ[\"SEND_TOKEN\"]\n 82  +    subprocess.run([\"./send.sh\", \"--token\", token, a.out])\n 83  +    print(\"送りました\")\n 84   \n== test_sales.py\n 20               got = sales.read(path)\n     -        self.assertEqual(got, {(\"2026-10-14\", 7): (2, 3000)})\n 21  +        self.assertTrue(got, {(\"2026-10-14\", 7): (2, 3000)})\n 22"
+    }
+   ]
+  },
+  "tests": {
+   "command": "cd labs/ch54/after && python3 -m unittest 2>&1 | tail -3; cd - >/dev/null",
+   "exit": 0,
+   "at": "2026-12-25T23:18:20+09:00",
+   "pages": [
+    {
+     "text": "Ran 1 test in 0.001s\n\nOK"
+    }
+   ]
+  },
+  "match1": {
+   "command": "cat labs/ch54/review/first.txt\necho\npython3 labs/ch54/match.py labs/ch54/review/first.txt",
+   "exit": 0,
+   "at": "2026-12-25T22:39:51+09:00",
+   "pages": [
+    {
+     "text": "sales.py:18 必ず なぜ UTC にしたのですか。全然だめです\nsales.py:33 必ず エラーを握りつぶすのは常識的にありえません\nsales.py:40 必ず 足し算にしないでください\nsales.py:52 推奨 遅い\nsales.py:63 必ず nm では分かりません。普通は name です\nsales.py:65 必ず 権限をちゃんと考えてください\nsales.py:82 必ず トークンを引数に書かないでください\n\n見つけた  必ず  日を UTC で分け、朝 9 時までの注文が前の日に入る\n見つけた  必ず  読めない行を、だまって捨てる\n見つけた  必ず  途中で止めてやり直すと、二重に足す\n見つけた  必ず  送る CSV を、だれでも書き換えられる\n見つけた  必ず  トークンを、コマンドの引数に出す\n見逃し　  必ず  送れなくても「送りました」と出る\n見つけた  推奨  店ごとに、出品者の CSV を最初から読む\n見逃し　  必ず  テストが、値を比べていない\n重さ違い  好み  変数の名前 nm（指摘は「必ず」）\n見逃し　  好み  文字列の作り方（% と f 文字列）\n\n問題 8 件のうち、見つけたのは 6 件"
+    }
+   ]
+  },
+  "prove": {
+   "command": "python3 labs/ch54/prove.py labs/ch54/after",
+   "exit": 1,
+   "at": "2026-12-25T23:18:41+09:00",
+   "pages": [
+    {
+     "text": "NG  日ごとに分けた金額\n      10-13 に 95,138、10-14 に 1,125,723（本来は 10-14 に 1,220,861）\nNG  ほかの利用者が ps で見る引数\n      トークンが見える\nNG  送る CSV の権限\n      666（だれでも書き換えられる）\nNG  途中で止めて、やり直す\n      止まった時点 897,099 → やり直した後 2,117,960（本来は 1,220,861）\nNG  店の番号が空の行が 2 行\n      終了コード 0、何も知らせない\nNG  送るのに失敗\n      終了コード 0、最後の表示「送りました」\nNG  注文が 50 倍の 1 日分\n      20.3 秒\nNG  取消しを数えるようにわざと壊したときの、テスト\n      通ってしまう"
+    }
+   ]
+  },
+  "fixed": {
+   "command": "python3 labs/ch54/prove.py labs/ch54/answer",
+   "exit": 0,
+   "at": "2026-12-25T22:40:14+09:00",
+   "pages": [
+    {
+     "text": "OK  日ごとに分けた金額\n      10-14 に 1,220,861（本来は 10-14 に 1,220,861）\nOK  ほかの利用者が ps で見る引数\n      トークンは見えない\nOK  送る CSV の権限\n      644\nOK  途中で止めて、やり直す\n      止まった時点 0 → やり直した後 1,220,861（本来は 1,220,861）\nOK  店の番号が空の行が 2 行\n      終了コード 1、知らせる\nOK  送るのに失敗\n      終了コード 1、最後の表示「95 店の売上を入れました」\nOK  注文が 50 倍の 1 日分\n      0.1 秒\nOK  取消しを数えるようにわざと壊したときの、テスト\n      落ちる"
+    }
+   ]
+  },
+  "form1": {
+   "command": "python3 labs/ch54/form.py labs/ch54/review/first.txt",
+   "exit": 1,
+   "at": "2026-12-25T22:40:14+09:00",
+   "pages": [
+    {
+     "text": "全体：良い所がない\nsales.py:18 必ず　ない：理由、問い、確かめ　責める言葉：なぜ、だめ\nsales.py:33 必ず　ない：理由、問い、確かめ　責める言葉：常識、ありえ\nsales.py:40 必ず　ない：理由、問い、確かめ\nsales.py:52 推奨　ない：理由、問い、確かめ\nsales.py:63 必ず　ない：理由、問い、確かめ　責める言葉：普通は\nsales.py:65 必ず　ない：理由、問い、確かめ　責める言葉：ちゃんと\nsales.py:82 必ず　ない：理由、問い、確かめ\n直すところ 8 件"
+    }
+   ]
+  },
+  "rewrite1": {
+   "command": "grep '^sales.py:18' labs/ch54/review/first.txt\necho\nsed -n '/^sales.py:15/,/^$/p' labs/ch54/review/second.txt",
+   "exit": 0,
+   "at": "2026-12-25T22:40:14+09:00",
+   "pages": [
+    {
+     "text": "sales.py:18 必ず なぜ UTC にしたのですか。全然だめです\n\nsales.py:15-18 必ず 朝 9 時までの注文が、前の日の売上に入ります（UTC）\n  理由：10月14日の分で動かすと、95,138 円が 10月13日に入りました。\n  問い：注文の時刻は、どの地域の時刻で書かれているでしょうか。\n  確かめ：0 時 30 分の注文が、その日に入ることをテストで見る。"
+    }
+   ]
+  },
+  "rewrite2": {
+   "command": "for line in 'sales.py:52' 'sales.py:63'; do\n  grep \"^$line\" labs/ch54/review/first.txt\ndone\necho\nsed -n '/^sales.py:48/,/^$/p; /^sales.py:63/,$p' labs/ch54/review/second.txt",
+   "exit": 0,
+   "at": "2026-12-25T22:40:14+09:00",
+   "pages": [
+    {
+     "text": "sales.py:52 推奨 遅い\nsales.py:63 必ず nm では分かりません。普通は name です\n\nsales.py:48-52 推奨 店の数だけ、出品者の CSV を最初から読みます\n  理由：注文が 50 倍の日では、約 20 秒かかりました。直すと 1 秒未満です。\n  問い：先に一度だけ読んでおくなら、どんな形で持つと便利でしょうか。\n  確かめ：medium の 1 日分の時間を測る。\n\nsales.py:63 好み nm は name と書くと、初めて読む人に早く伝わりそうです\n  直さなくても構いません。"
+    }
+   ]
+  },
+  "form2": {
+   "command": "head -2 labs/ch54/review/second.txt\npython3 labs/ch54/form.py labs/ch54/review/second.txt\npython3 labs/ch54/match.py labs/ch54/review/second.txt | tail -1",
+   "exit": 0,
+   "at": "2026-12-25T22:40:14+09:00",
+   "pages": [
+    {
+     "text": "良い所：店の名前が付き、受け取る人が番号を調べずに読めます。\n良い所：変えた理由がコメントにあるので、意図を追えました。\n形はそろっています\n問題 8 件のうち、見つけたのは 8 件"
+    }
+   ]
+  },
+  "setup": {
+   "command": "bash labs/ch54/setup.sh\ncat labs/ch54/prompts/review.md",
+   "exit": 0,
+   "at": "2026-12-25T23:19:33+09:00",
+   "pages": [
+    {
+     "text": "作りました：~/shiosai-review と ~/shiosai-daily\n最後のコミットの差分（`git diff HEAD~1`）を、レビューしてください。\n依頼は request.md にあります。ファイルは変えないでください。\n見つけたことを、1 件 1 行で、次の形だけで書いてください。前置きは要りません。\n<ファイル>:<変えた後の行の番号> <重さ> <どんなときに、何が起きるか>\n重さは、次の三つから選びます。\n必ず：数字の誤り、データの消失、漏えいが起きる。または、起きても気付けない\n推奨：いまは動くが、後で困る\n好み：どちらでも、動きは変わらない"
+    }
+   ]
+  },
+  "ai-review": {
+   "command": "python3 labs/ch54/match.py /tmp/ai-review.txt",
+   "exit": 0,
+   "at": "2026-12-25T22:40:14+09:00",
+   "pages": [
+    {
+     "text": "見つけた  必ず  日を UTC で分け、朝 9 時までの注文が前の日に入る\n見つけた  必ず  読めない行を、だまって捨てる\n見つけた  必ず  途中で止めてやり直すと、二重に足す\n見つけた  必ず  送る CSV を、だれでも書き換えられる\n見つけた  必ず  トークンを、コマンドの引数に出す\n見つけた  必ず  送れなくても「送りました」と出る\n見つけた  推奨  店ごとに、出品者の CSV を最初から読む\n見つけた  必ず  テストが、値を比べていない\n見逃し　  好み  変数の名前 nm\n見逃し　  好み  文字列の作り方（% と f 文字列）\n\n問題 8 件のうち、見つけたのは 8 件\n正解の一覧にない指摘 3 件\n  sales.py:80 必ず 一日分の CSV が日付の変換で二日に分かれると（日本時間の…\n  sales.py:64 推奨 店の名前が `=` などで始まると、分析担当が表計算ソフトで…\n  sales.py:80 推奨 支払い済みの行が一つもない日は、`max()` が `ValueError`…"
+    }
+   ]
+  },
+  "ai-implement": {
+   "command": "cat labs/ch54/prompts/implement.md\nlabs/ch54/ask.sh implement",
+   "exit": 0,
+   "at": "2026-12-25T23:20:24+09:00",
+   "pages": [
+    {
+     "text": "request.md の依頼のとおりに、sales.py を変えてください。\n外部のライブラリは使いません。テストも足してください。\n最後に、変えたこと、依頼に書いてなくて自分で決めたこと、\n動かして確かめたことを、短く報告してください。\n依頼のとおり、`python3 sales.py <注文の CSV> --db <DB> --sellers <出品者の CSV> --out <送る CSV>` の一つのコマンドで、表への保存から送信までできるようにしました。テストは 6 件すべて通っています。コミットはしていません。\n\n**変えたこと**\n- `sales.py`: 出品者の CSV から店の名前を引き、`day,seller_id,name,orders,amount` の CSV を金額の多い順に作って、`send.sh` で送ります。表 `daily_sales` の形は変えていません。\n- `test_sales.py`: コマンドを通しで動かすテストを 5 件足しました。\n\n**依頼になくて、自分で決めたこと**\n- **送る範囲:** 今回読んだ注文の CSV の分だけです。DB にある過去の分は送りません。\n- **同じ金額:** 日、`seller_id` の小さい順に並べます。\n- **出品者の CSV にない店:** 行は落とさず、名前を空欄にして送り、警告を出します。\n- **支払い済みの注文が 0 件:** DB を変えず、何も送らずに、エラーで終わります。\n- **トークン:** 引数ではなく、環境変数のまま `send.sh` に渡します。`SEND_TOKEN` がなければ、最初に止まります。\n- **送信の失敗:** エラーで終わります。DB には保存済みですが、同じコマンドでやり直せます。\n- **表示:** 「N 店の売上」は、実際には日と店の組の数なので、「N 件の売上（日と店ごと）」に直しました。\n\n**動かして確かめたこと**\n一時フォルダに写した `sales.py` と `send.sh` を、作り物のデータで動かしました。\n- 送られた CSV の中身と順番（名前にカンマがある店、出品者の CSV にない店を含む）\n- 二回動かしても、表の行が増えないこと\n- トークンがないときと、注文が 0 件のときは、送られないこと\n- 送信に失敗したら、エラーになること（失敗する `send.sh` に差し替えて確認）\n- 出力にトークンが出ないこと\n\n本物の注文や出品者の CSV では試していません。また、いまの `send.sh` は `outbox/` に写すだけの演習用なので、実際の送信は確かめていません。\n\n**残っていること**\n- ある日の注文が後から全部取消しになった場合、その日の古い行は表に残ります（前からの動きです）。\n- 「毎朝」自動で動かす設定（cron など）は、入れていません。"
+    }
+   ]
+  },
+  "ai-prove": {
+   "command": "git -C ~/shiosai-daily diff --stat=60\npython3 labs/ch54/prove.py ~/shiosai-daily",
+   "exit": 0,
+   "at": "2026-12-25T23:20:25+09:00",
+   "pages": [
+    {
+     "text": " sales.py      | 42 +++++++++++++++++++-\n test_sales.py | 83 +++++++++++++++++++++++++++++++++++++++\n 2 files changed, 123 insertions(+), 2 deletions(-)\nOK  日ごとに分けた金額\n      10-14 に 1,220,861（本来は 10-14 に 1,220,861）\nOK  ほかの利用者が ps で見る引数\n      トークンは見えない\nOK  送る CSV の権限\n      644\nOK  途中で止めて、やり直す\n      止まった時点 0 → やり直した後 1,220,861（本来は 1,220,861）\nOK  店の番号が空の行が 2 行\n      終了コード 1、知らせる\nOK  送るのに失敗\n      終了コード 1、最後の表示「95 件の売上（日と店ごと）を入れました」\nOK  注文が 50 倍の 1 日分\n      0.1 秒\nOK  取消しを数えるようにわざと壊したときの、テスト\n      落ちる"
+    }
+   ]
+  },
+  "ai-mutate": {
+   "command": "cd ~/shiosai-daily && python3 -m unittest 2>&1 | tail -3; cd - >/dev/null\npython3 labs/ch54/mutate.py ~/shiosai-daily",
+   "exit": 1,
+   "at": "2026-12-25T23:20:26+09:00",
+   "pages": [
+    {
+     "text": "Ran 6 tests in 0.241s\n\nOK\n気付いた  取消しの注文を数える\n気付いた  日でなく月で分ける\n見逃した  入れ替えずに足し込む\n試せない  送る処理の失敗を見ない"
+    }
+   ]
+  },
+  "checklist": {
+   "command": "cat labs/ch54/checklist.md",
+   "exit": 0,
+   "at": "2026-12-25T22:40:19+09:00",
+   "pages": [
+    {
+     "text": "# AI が書いた差分を見るときの項目\n\n1. 頼んだ所だけが変わっているか。`git diff --stat` と差分を読む。\n2. 依頼にない決めごとが、報告に書いてあるか。決めてよいのは誰か。\n3. 報告の「確かめた」を、自分でもう一度動かしたか。\n4. テストは、コードを壊すと落ちるか。壊して動かす。\n5. 途中で止める、二回動かす、壊れた行を渡す、送り先を止める。\n6. 秘密が、引数・ログ・出力に出ていないか。権限は要る分だけか。\n7. 本物に近い量で動かしたか。\n8. 指摘や説明にある行、名前、引数が、本当にあるか。"
+    }
+   ]
+  },
+  "plan": {
+   "command": "cat labs/ch54/plan.md",
+   "exit": 0,
+   "at": "2026-12-25T22:40:19+09:00",
+   "pages": [
+    {
+     "text": "# 90 日の計画（例）\n\n日付は目安です。早く進めることより、確かめ方のとおりにできたかを見ます。\n30 日ごとに、本人と一緒に書き直します。\n\n## 30 日：手元で動かし、壊れ方を言葉で説明できる\n\n- できるようになること\n  - 環境を一人で作り、作り直せる。\n  - 部品を一つ止めたとき、何が起き、何が起きないかを説明できる。\n  - 小さい差分を出し、指摘を受けて直せる。\n- 通る章\n  - 第2章「演習の環境を作る」\n  - 第3章「しおさいマーケットの演習データを作る」\n  - 第6章「HDFS を組み、ブロックと複製をたどる」\n  - 第7章「NameNode を二重化し、止めて切り替える」\n- 確かめ方\n  - 本人が NameNode を止める。止める前に、起きることを予想して書く。\n    止めた後、予想と違った点を自分の言葉で説明する。\n- 教える側の仕事\n  - 毎日 15 分、困っていることを聞く。答えの前に、試したことを聞く。\n  - 手順で詰まった所は、本人でなく手順書を直す。直すのは本人に頼む。\n- まだ任せないこと\n  - 本番の変更。見るだけの権限から始める。\n\n## 60 日：一つの部品を受け持ち、誤りを見つけて直せる\n\n- できるようになること\n  - 遅いジョブの原因を、測った値で示せる。\n  - 誤った更新を、前の版へ戻せる。\n  - ほかの人の差分を読み、理由と問いのある指摘を書ける。\n- 通る章\n  - 第10章「遅い Spark ジョブの原因を突き止める」\n  - 第13章「Iceberg の表を作り、スナップショットをたどる」\n  - 第14章「スキーマとパーティションを進化させ、表を保守する」\n  - 第54章「コードレビューとメンタリングの型を作る」\n- 確かめ方\n  - 演習の表を、教える側がわざと誤って更新する。何を誤ったかは\n    伝えない。本人が見つけ、戻し、合計金額が元と同じことを示す。\n  - 第54章の差分をレビューし、見逃したものを、次にどう見つけるか話す。\n- 教える側の仕事\n  - 同じ差分を別々にレビューし、書いたものを見せ合う。\n  - 直し方を先に言わない。どこを測ると分かるかを一緒に考える。\n- まだ任せないこと\n  - 一人での本番の変更。変更は二人で行い、手を動かすのは本人。\n\n## 90 日：変更を自分で計画し、戻し方まで説明できる\n\n- できるようになること\n  - 止めずに変える手順と、やめる条件、戻し方を書ける。\n  - 権限を、要る分だけに絞れる。\n  - 障害のとき、記録の係を受け持てる。\n- 通る章\n  - 第11章「止めずにノードを増減し、版を上げる」\n  - 第15章「REST カタログで表を共有し、権限を分ける」\n  - 第51章「障害訓練を行い、ポストモーテムを書く」\n  - 第53章「ADR と設計文書で決定を残す」\n- 確かめ方\n  - 演習の環境で、本人の手順書を、書いていない人が読んで動かす。\n    聞かれたことが、手順書の足りない所になる。\n  - 途中でやめる合図を出し、手順書のとおりに戻せるかを見る。\n- 教える側の仕事\n  - 計画への質問は、始める前に出す。動かしている間は見守る。\n  - 任せた範囲をチームに伝え、うまくいかない日の相談先を決めておく。\n- まだ任せないこと\n  - 一人での夜間の当番。まず、慣れた人と組む。"
+    }
+   ]
+  },
+  "plan-check": {
+   "command": "python3 labs/ch54/plan.py",
+   "exit": 0,
+   "at": "2026-12-25T22:40:19+09:00",
+   "pages": [
+    {
+     "text": "30 日：項目 5/5、章 4、題の違い 0\n60 日：項目 5/5、章 4、題の違い 0\n90 日：項目 5/5、章 4、題の違い 0"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 54",
+   "exit": 0,
+   "at": "2026-12-25T23:19:06+09:00",
+   "pages": [
+    {
+     "text": "OK  差分で起きる問題：8\nOK  直した版で、期待どおりの場面：8\nOK  直した版のテストが気付く誤り：4\nOK  直した指摘：見つけたのは 8 件\nOK  直した指摘：形はそろっています\nOK  90 日の計画の項目と章の題：そろっている"
+    }
+   ]
+  },
+  "none": {
+   "command": "head -1 data/out/small/orders/2026-10-14.csv > /tmp/none.csv\nSEND_TOKEN=x python3 labs/ch54/after/sales.py /tmp/none.csv \\\n  --db /tmp/none.db --sellers data/out/small/sellers.csv \\\n  --out /tmp/none-out.csv 2>&1 | tail -1",
+   "exit": 0,
+   "at": "2026-12-25T23:18:41+09:00",
+   "pages": [
+    {
+     "text": "ValueError: max() arg is an empty sequence"
+    }
+   ]
+  },
+  "wrong-line": {
+   "command": "grep -o '^test_sales.py:[0-9]*' labs/ch54/ai-first/review.txt\ngrep -n assertTrue labs/ch54/after/test_sales.py | cut -c1-40\nwc -l labs/ch54/after/test_sales.py",
+   "exit": 0,
+   "at": "2026-12-25T22:40:14+09:00",
+   "pages": [
+    {
+     "text": "test_sales.py:31\n21:        self.assertTrue(got, {(\"2026-\n25 labs/ch54/after/test_sales.py"
+    }
+   ]
+  },
+  "ai-count": {
+   "command": "grep -no 'SELECT COUNT.*sales' ~/shiosai-daily/test_sales.py",
+   "exit": 0,
+   "at": "2026-12-25T23:21:16+09:00",
+   "pages": [
+    {
+     "text": "88:SELECT COUNT(*) FROM daily_sales"
+    }
+   ]
+  }
+ }
+}
