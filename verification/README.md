@@ -8,5 +8,6 @@
 | 第2章 | 2026年12月25日 | [ch02.md](ch02.md)、`logs/sh-ch02.json` |
 | 第3章 | 2026年12月25日 | [ch03.md](ch03.md)、`logs/sh-ch03.json` |
 | 第4章 | 2026年12月25日 | [ch04.md](ch04.md)、`logs/sh-ch04.json`、`logs/sh-ch04-v1.json`〜`v4.json` |
+| 第5章 | 2026年12月25日 | [ch05.md](ch05.md)、`logs/sh-ch05.json` |
 
 環境は [design/03-環境と前提.md](../design/03-環境と前提.md) の 2、版は同じ文書の 1 のとおりです。

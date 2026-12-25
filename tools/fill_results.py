@@ -10,7 +10,7 @@
 置き換えます。複数の結果ページがある手順では、最後のページを使います。
 特定のページを使うときは `<!-- result sql-ch06 2 page=1 -->` と書きます。
 列を絞るときは `cols=version,operation` のように列名をカンマで並べます。
-長い出力の一部だけを載せるときは `lines=1-3,8` のように行の番号を書きます。
+長い出力の一部だけを載せるときは `lines=1-3,8` のように行の番号を書きます。`lines=-4` は最後の 4 行です。
 手で数字を書き写さないための仕組みです。
 
     python tools/fill_results.py            # course/ 以下をすべて更新
@@ -65,6 +65,8 @@ def block(log, step, opts):
         pages = [pick(p, opts['cols']) for p in pages]
     if 'lines' in opts:
         text = pages[-1]['text'].split('\n')
+        if opts['lines'].startswith('-'):  # lines=-4 は最後の 4 行
+            return render({'text': '\n'.join(text[int(opts['lines']):])})
         parts = [(x.split('-') + x.split('-'))[:2] for x in opts['lines'].split(',')]
         return render({'text': '\n'.join('\n'.join(text[int(a) - 1:int(b)]) for a, b in parts)})
     if 'page' in opts:

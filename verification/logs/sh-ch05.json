@@ -1,0 +1,144 @@
+{
+ "steps": {
+  "first": {
+   "command": "curl -s -d \"注文 0\" localhost:15101/append",
+   "exit": 0,
+   "at": "2026-12-25T16:24:16+09:00",
+   "pages": [
+    {
+     "text": "確定しました：位置 0"
+    }
+   ]
+  },
+  "base": {
+   "command": "labs/ch05/send.sh 1 100 300\nlabs/ch05/status.sh",
+   "exit": 0,
+   "at": "2026-12-25T16:24:17+09:00",
+   "pages": [
+    {
+     "text": "注文 100 件、送信 100 回（時間切れ 0、確定せず 0）\n確定まで：中央値 8 ミリ秒、最大 74 ミリ秒\nshiosai-log-1  リーダー    行数 101  確定 101\nshiosai-log-2  フォロワー  行数 101\nshiosai-log-3  フォロワー  行数 101"
+    }
+   ]
+  },
+  "stop-one": {
+   "command": "docker stop shiosai-log-3\nlabs/ch05/send.sh 101 100 300\nlabs/ch05/status.sh",
+   "exit": 0,
+   "at": "2026-12-25T16:24:19+09:00",
+   "pages": [
+    {
+     "text": "shiosai-log-3\n注文 100 件、送信 100 回（時間切れ 0、確定せず 0）\n確定まで：中央値 7 ミリ秒、最大 73 ミリ秒\nshiosai-log-1  リーダー    行数 201  確定 201\nshiosai-log-2  フォロワー  行数 201\nshiosai-log-3  応答なし"
+    }
+   ]
+  },
+  "stop-two": {
+   "command": "docker stop shiosai-log-2\ncurl -s -d \"注文 201\" localhost:15101/append\nlabs/ch05/status.sh",
+   "exit": 0,
+   "at": "2026-12-25T16:24:21+09:00",
+   "pages": [
+    {
+     "text": "shiosai-log-2\n時間内に確定しませんでした：位置 201\nshiosai-log-1  リーダー    行数 202  確定 201\nshiosai-log-2  応答なし\nshiosai-log-3  応答なし"
+    }
+   ]
+  },
+  "restart": {
+   "command": "docker start shiosai-log-2 shiosai-log-3\nsleep 3\nlabs/ch05/status.sh\ncurl -s localhost:15103/log | tail -1",
+   "exit": 0,
+   "at": "2026-12-25T16:24:25+09:00",
+   "pages": [
+    {
+     "text": "shiosai-log-2\nshiosai-log-3\nshiosai-log-1  リーダー    行数 202  確定 202\nshiosai-log-2  フォロワー  行数 202\nshiosai-log-3  フォロワー  行数 202\n-\t注文 201"
+    }
+   ]
+  },
+  "disconnect": {
+   "command": "docker network disconnect shiosai-log_default shiosai-log-3\nlabs/ch05/send.sh 202 20 300\ndocker network connect --alias log-3 shiosai-log_default shiosai-log-3\nsleep 4\nlabs/ch05/status.sh",
+   "exit": 0,
+   "at": "2026-12-25T16:24:30+09:00",
+   "pages": [
+    {
+     "text": "注文 20 件、送信 20 回（時間切れ 0、確定せず 0）\n確定まで：中央値 7 ミリ秒、最大 75 ミリ秒\nshiosai-log-1  リーダー    行数 222  確定 222\nshiosai-log-2  フォロワー  行数 222\nshiosai-log-3  フォロワー  行数 222"
+    }
+   ]
+  },
+  "slow-one": {
+   "command": "docker exec shiosai-log-3 \\\n  tc qdisc add dev eth0 root netem delay 200ms 100ms loss 1%\nlabs/ch05/send.sh 301 40 1000",
+   "exit": 0,
+   "at": "2026-12-25T16:24:31+09:00",
+   "pages": [
+    {
+     "text": "注文 40 件、送信 40 回（時間切れ 0、確定せず 0）\n確定まで：中央値 7 ミリ秒、最大 74 ミリ秒"
+    }
+   ]
+  },
+  "slow-two": {
+   "command": "docker exec shiosai-log-2 \\\n  tc qdisc add dev eth0 root netem delay 200ms 100ms loss 1%\nlabs/ch05/send.sh 401 40 1000",
+   "exit": 0,
+   "at": "2026-12-25T16:24:41+09:00",
+   "pages": [
+    {
+     "text": "注文 40 件、送信 40 回（時間切れ 0、確定せず 0）\n確定まで：中央値 246 ミリ秒、最大 377 ミリ秒"
+    }
+   ]
+  },
+  "no-key": {
+   "command": "labs/ch05/send.sh 501 40 250\nlabs/ch05/count.sh 501 40",
+   "exit": 0,
+   "at": "2026-12-25T16:25:03+09:00",
+   "pages": [
+    {
+     "text": "注文 40 件、送信 90 回（時間切れ 50、確定せず 0）\n確定まで：中央値 241 ミリ秒、最大 2686 ミリ秒\n行 90、注文の種類 40、重複 50"
+    }
+   ]
+  },
+  "with-key": {
+   "command": "labs/ch05/send.sh 601 40 250 --key\nlabs/ch05/count.sh 601 40",
+   "exit": 0,
+   "at": "2026-12-25T16:25:12+09:00",
+   "pages": [
+    {
+     "text": "注文 40 件、送信 53 回（時間切れ 13、確定せず 0）\n確定まで：中央値 224 ミリ秒、最大 292 ミリ秒\n行 40、注文の種類 40、重複 0"
+    }
+   ]
+  },
+  "race": {
+   "command": "cp labs/ch05/step4/ConcurrentAppendTest.java \\\n  labs/ch05/src/test/java/shiosai/log/\nmvn -B -f labs/ch05/pom.xml test 2>&1 | grep -E \"expected|Tests run:.*[0-9]$\"",
+   "exit": 0,
+   "at": "2026-12-25T16:25:16+09:00",
+   "pages": [
+    {
+     "text": "org.opentest4j.AssertionFailedError: expected: <200> but was: <326>\n[ERROR]   ConcurrentAppendTest.同じ注文を同時に送っても一件だけ書く:41 expected: <200> but was: <326>\n[ERROR] Tests run: 4, Failures: 1, Errors: 0, Skipped: 0"
+    }
+   ]
+  },
+  "fix": {
+   "command": "sed -i 's/public int append(/public synchronized int append(/' \\\n  labs/ch05/src/main/java/shiosai/log/LogStore.java\ngrep -n \"int append(\" labs/ch05/src/main/java/shiosai/log/LogStore.java",
+   "exit": 0,
+   "at": "2026-12-25T16:25:16+09:00",
+   "pages": [
+    {
+     "text": "33:    public synchronized int append(String key, String body) throws IOException {"
+    }
+   ]
+  },
+  "fixed": {
+   "command": "for i in $(seq 10); do\n  mvn -B -f labs/ch05/pom.xml test 2>&1 | grep -E \"Tests run:.*[0-9]$\"\ndone | sort | uniq -c",
+   "exit": 0,
+   "at": "2026-12-25T16:25:41+09:00",
+   "pages": [
+    {
+     "text": "     10 [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0"
+    }
+   ]
+  },
+  "last": {
+   "command": "mvn -q -f labs/ch05/pom.xml package\ndocker compose -f labs/ch05/compose.yaml up -d --build\nsleep 3\nlabs/ch05/send.sh 1 100 300 --key\n./labctl check 5",
+   "exit": 0,
+   "at": "2026-12-25T16:25:51+09:00",
+   "pages": [
+    {
+     "text": " Image shiosai-log:1 Building \n Image shiosai-log:1 Building \n Image shiosai-log:1 Building \n#1 [internal] load local bake definitions\n#1 reading from stdin 1.46kB done\n#1 DONE 0.0s\n\n#2 [log-2 internal] load build definition from Dockerfile\n#2 transferring dockerfile: 448B done\n#2 DONE 0.0s\n\n#3 [log-2 internal] load metadata for docker.io/library/eclipse-temurin:17.0.21_9-jre-noble\n#3 DONE 0.8s\n\n#4 [log-2 internal] load .dockerignore\n#4 transferring context: 66B done\n#4 DONE 0.0s\n\n#5 [log-3 1/3] FROM docker.io/library/eclipse-temurin:17.0.21_9-jre-noble@sha256:ae8ca912a35034f0edf84bf2f9d15b087829127778aa262cd20dffb281bb9285\n#5 DONE 0.0s\n\n#6 [log-2 internal] load build context\n#6 transferring context: 13.80kB done\n#6 DONE 0.0s\n\n#7 [log-3 2/3] RUN apt-get update && apt-get install -y --no-install-recommends iproute2 && rm -rf /var/lib/apt/lists/*\n#7 CACHED\n\n#8 [log-3 3/3] COPY target/shiosai-log.jar /app/shiosai-log.jar\n#8 DONE 0.0s\n\n#9 [log-3] exporting to image\n#9 exporting layers 0.0s done\n#9 writing image sha256:9f3086111d270ae84b1e164f19d3923bd040cdbde54b6fadc9d950f86dcacdd4 done\n#9 naming to docker.io/library/shiosai-log:1 0.0s done\n#9 DONE 0.1s\n\n#10 [log-1] exporting to image\n#10 exporting layers 0.0s done\n#10 writing image sha256:c3c455b70cd7b4d985d10fa29f2565ecba22df56587dd8df7f509d5accd7f513 done\n#10 naming to docker.io/library/shiosai-log:1 done\n#10 DONE 0.1s\n\n#11 [log-2] exporting to image\n#11 exporting layers 0.0s done\n#11 writing image sha256:53acbaad736fbbe076f87e87aa79713c44f5ec08589e8f45ab3d5fc8b819287b done\n#11 naming to docker.io/library/shiosai-log:1 done\n#11 DONE 0.1s\n\n#12 [log-3] resolving provenance for metadata file\n#12 DONE 0.0s\n\n#13 [log-2] resolving provenance for metadata file\n#13 DONE 0.0s\n\n#14 [log-1] resolving provenance for metadata file\n#14 DONE 0.0s\n Image shiosai-log:1 Built \n Image shiosai-log:1 Built \n Image shiosai-log:1 Built \n Container shiosai-log-3 Recreate \n Container shiosai-log-1 Recreate \n Container shiosai-log-2 Recreate \n Container shiosai-log-2 Recreated \n Container shiosai-log-3 Recreated \n Container shiosai-log-1 Recreated \n Container shiosai-log-3 Starting \n Container shiosai-log-1 Starting \n Container shiosai-log-2 Starting \n Container shiosai-log-3 Started \n Container shiosai-log-1 Started \n Container shiosai-log-2 Started \n注文 100 件、送信 100 回（時間切れ 0、確定せず 0）\n確定まで：中央値 8 ミリ秒、最大 113 ミリ秒\nOK  shiosai-log-2 はリーダーと同じ内容です\nOK  shiosai-log-3 はリーダーと同じ内容です"
+    }
+   ]
+  }
+ }
+}
