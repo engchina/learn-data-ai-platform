@@ -76,9 +76,18 @@ def block(log, step, opts):
     return render(pages[-1])
 
 
+missing = []
+
+
 def fill(text):
     def rep(m):
         opts = dict(o.split('=') for o in m.group(4).split())
+        try:
+            block(m.group(2), m.group(3), {})
+        except (KeyError, FileNotFoundError):
+            print(f'記録がありません: {m.group(2)} {m.group(3)}')
+            missing.append(m.group(2) + m.group(3))
+            return m.group(0)
         return m.group(1) + block(m.group(2), m.group(3), opts) + '\n' + m.group(6)
     return MARK.sub(rep, text)
 
@@ -95,7 +104,7 @@ def main():
                 p.write_text(new, encoding='utf-8')
     for p in stale:
         print(('要更新: ' if check else '更新: ') + str(p.relative_to(ROOT)))
-    sys.exit(1 if check and stale else 0)
+    sys.exit(1 if check and (stale or missing) else 0)
 
 
 if __name__ == '__main__':

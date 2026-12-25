@@ -1,0 +1,134 @@
+{
+ "steps": {
+  "convert": {
+   "command": "export COMPOSE_FILE=labs/hadoop/compose.yaml\ndocker compose run --rm nn1 hdfs namenode -initializeSharedEdits \\\n  -nonInteractive 2>&1 | grep -iE \"successfully|exiting with status\"\ndocker compose run --rm nn1 hdfs zkfc -formatZK \\\n  -nonInteractive 2>&1 | grep -iE \"successfully|exiting with status\"\ndocker compose up -d nn1\nsleep 15\ndocker compose run --rm nn2 hdfs namenode -bootstrapStandby \\\n  -nonInteractive 2>&1 | grep -iE \"successfully|exiting with status\"",
+   "exit": 0,
+   "at": "2026-12-25T16:49:38+09:00",
+   "pages": [
+    {
+     "text": "2026-12-25 16:49:18 INFO  FSImageFormatPBINode:369 - Successfully loaded 98 inodes\n2026-12-25 16:49:19 INFO  QuorumJournalManager:479 - Successfully started new epoch 1\n2026-12-25 16:49:20 INFO  ActiveStandbyElector:395 - Successfully created /hadoop-ha/shiosai in ZK.\n Container shiosai-nn1 Recreate \n Container shiosai-nn1 Recreated \n Container shiosai-nn1 Starting \n Container shiosai-nn1 Started \n2026-12-25 16:49:38 INFO  Storage:595 - Storage directory /data/name has been successfully formatted."
+    }
+   ]
+  },
+  "state": {
+   "command": "docker exec shiosai-client hdfs haadmin -getAllServiceState\ndocker exec shiosai-client hdfs dfs -count -h /shiosai/orders /shiosai/clicks",
+   "exit": 0,
+   "at": "2026-12-25T16:50:22+09:00",
+   "pages": [
+    {
+     "text": "nn1:8020                                           active    \nnn2:8020                                           standby   \n           1           91             71.6 M /shiosai/orders\n           1            3            811.9 M /shiosai/clicks"
+    }
+   ]
+  },
+  "normal": {
+   "command": "labs/ch07/write.sh 20",
+   "exit": 0,
+   "at": "2026-12-25T16:59:50+09:00",
+   "pages": [
+    {
+     "text": "書けた 156 件、失敗 0 件\nいちばん長い待ち 0.2 秒（16:59:31 から）\nHDFS にある 156 件"
+    }
+   ]
+  },
+  "planned": {
+   "command": "labs/ch07/write.sh 30 & sleep 10\ndocker exec shiosai-client hdfs haadmin -failover nn1 nn2 2>/dev/null\nwait\ndocker exec shiosai-client hdfs haadmin -getAllServiceState",
+   "exit": 0,
+   "at": "2026-12-25T17:00:23+09:00",
+   "pages": [
+    {
+     "text": "Failover to NameNode at nn2/<IP>:8020 successful\n書けた 239 件、失敗 0 件\nいちばん長い待ち 0.2 秒（17:00:01 から）\nHDFS にある 239 件\nnn1:8020                                           standby   \nnn2:8020                                           active"
+    }
+   ]
+  },
+  "kill": {
+   "command": "labs/ch07/write.sh 60 & sleep 10\ndocker kill shiosai-nn2\nwait\ndocker exec shiosai-client hdfs haadmin -getAllServiceState \\\n  2>/dev/null | cut -c1-70",
+   "exit": 0,
+   "at": "2026-12-25T17:01:26+09:00",
+   "pages": [
+    {
+     "text": "shiosai-nn2\n書けた 307 件、失敗 0 件\nいちばん長い待ち 22.3 秒（17:00:33 から）\nHDFS にある 307 件\nnn1:8020                                           active    \nnn2:8020                                           Failed to connect:"
+    }
+   ]
+  },
+  "back": {
+   "command": "docker start shiosai-nn2\nsleep 30\ndocker exec shiosai-client hdfs haadmin -getAllServiceState\ndocker exec shiosai-client bash -c \\\n  'hdfs dfs -cat /shiosai/orders/*.csv | grep -vc ^order_id'",
+   "exit": 0,
+   "at": "2026-12-25T17:03:43+09:00",
+   "pages": [
+    {
+     "text": "shiosai-nn2\nnn1:8020                                           active    \nnn2:8020                                           standby   \n1000000"
+    }
+   ]
+  },
+  "when": {
+   "command": "echo \"止まった：$(docker inspect shiosai-nn2 --format '{{.State.FinishedAt}}' \\\n  | TZ=Asia/Tokyo xargs -I{} date -d {} +%H:%M:%S)\"\ndocker logs --since 2m shiosai-nn1 2>&1 \\\n  | awk '/Starting services required for active/ {print \"nn1 が active：\" $2}'",
+   "exit": 0,
+   "at": "2026-12-25T17:01:26+09:00",
+   "pages": [
+    {
+     "text": "止まった：17:00:33\nnn1 が active：16:59:29\nnn1 が active：17:00:44"
+    }
+   ]
+  },
+  "kill-tuned": {
+   "command": "docker start shiosai-nn2\nsleep 40\ndocker exec shiosai-client hdfs haadmin -failover nn1 nn2 | cut -d\" \" -f1-3\nlabs/ch07/write.sh 60 2000 & sleep 10\ndocker kill shiosai-nn2\nwait",
+   "exit": 0,
+   "at": "2026-12-25T17:03:09+09:00",
+   "pages": [
+    {
+     "text": "shiosai-nn2\nFailover to NameNode\nshiosai-nn2\n書けた 354 件、失敗 0 件\nいちばん長い待ち 16.6 秒（17:02:18 から）\nHDFS にある 354 件"
+    }
+   ]
+  },
+  "epoch": {
+   "command": "for n in 1 2 3; do\n  echo \"jn$n: $(docker exec shiosai-jn$n cat \\\n    /data/journal/shiosai/current/last-promised-epoch)\"\ndone",
+   "exit": 0,
+   "at": "2026-12-25T17:03:43+09:00",
+   "pages": [
+    {
+     "text": "jn1: 14\njn2: 14\njn3: 14"
+    }
+   ]
+  },
+  "pause": {
+   "command": "docker exec -d shiosai-nn1 bash -c '/opt/java/17/bin/java \\\n  -cp \"$(hadoop classpath)\" /labs/ch07/Writer.java 90 hdfs://nn1:8020/shiosai/old'\nsleep 10\ndocker pause shiosai-nn1\nsleep 30\necho \"nn2 は $(docker exec shiosai-client hdfs haadmin -getServiceState nn2)\"\ndocker unpause shiosai-nn1\nsleep 10\ndocker ps -a --filter name=shiosai-nn --format '{{.Names}}  {{.Status}}'",
+   "exit": 0,
+   "at": "2026-12-25T17:04:34+09:00",
+   "pages": [
+    {
+     "text": "shiosai-nn1\nnn2 は active\nshiosai-nn1\nshiosai-nn2  Up About a minute\nshiosai-nn1  Exited (1) 9 seconds ago"
+    }
+   ]
+  },
+  "epoch-log": {
+   "command": "docker logs --since 2m shiosai-nn1 2>&1 | grep -oE \\\n  \"IPC's epoch [0-9]+ is less than the last promised epoch [0-9]+\" | sort | uniq -c\ndocker logs --since 2m shiosai-nn1 2>&1 | grep -oE \\\n  \"Exiting with status 1: Error: flush failed for required journal\"",
+   "exit": 0,
+   "at": "2026-12-25T17:04:35+09:00",
+   "pages": [
+    {
+     "text": "      6 IPC's epoch 14 is less than the last promised epoch 15\nExiting with status 1: Error: flush failed for required journal"
+    }
+   ]
+  },
+  "fence": {
+   "command": "docker exec shiosai-nn2 tail -1 /data/fence.log",
+   "exit": 0,
+   "at": "2026-12-25T17:04:35+09:00",
+   "pages": [
+    {
+     "text": "17:04:06 nn1 の締め出しを頼まれた"
+    }
+   ]
+  },
+  "check": {
+   "command": "docker start shiosai-nn1\nsleep 40\ndocker exec shiosai-client hdfs haadmin -failover nn2 nn1 | cut -d\" \" -f1-3\n./labctl check 7",
+   "exit": 0,
+   "at": "2026-12-25T17:05:21+09:00",
+   "pages": [
+    {
+     "text": "shiosai-nn1\nFailover to NameNode\nOK  active の NameNode：1\nOK  standby の NameNode：1\nOK  動いている DataNode：3\nOK  注文の件数：1000000"
+    }
+   ]
+  }
+ }
+}

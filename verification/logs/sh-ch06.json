@@ -1,0 +1,144 @@
+{
+ "steps": {
+  "report": {
+   "command": "docker exec shiosai-client hdfs dfsadmin -report \\\n  | grep -E \"^(Live|Hostname|Decommission)\"",
+   "exit": 0,
+   "at": "2026-12-25T16:42:59+09:00",
+   "pages": [
+    {
+     "text": "Live datanodes (3):\nHostname: dn1\nDecommission Status : Normal\nHostname: dn2\nDecommission Status : Normal\nHostname: dn3\nDecommission Status : Normal"
+    }
+   ]
+  },
+  "loaded": {
+   "command": "docker exec shiosai-client hdfs dfs -du -h /shiosai\ndocker exec shiosai-client hdfs dfs -ls /shiosai/clicks",
+   "exit": 0,
+   "at": "2026-12-25T16:43:18+09:00",
+   "pages": [
+    {
+     "text": "811.9 M  1.6 G    /shiosai/clicks\n71.6 M   214.7 M  /shiosai/orders\nFound 3 items\n-rw-r--r--   2 hadoop supergroup  270877850 2026-12-25 16:43 /shiosai/clicks/2026-09.jsonl\n-rw-r--r--   2 hadoop supergroup  281830028 2026-12-25 16:43 /shiosai/clicks/2026-10.jsonl\n-rw-r--r--   2 hadoop supergroup  298603767 2026-12-25 16:43 /shiosai/clicks/2026-11.jsonl"
+    }
+   ]
+  },
+  "blocks": {
+   "command": "labs/ch06/blocks.py /shiosai/clicks/2026-11.jsonl",
+   "exit": 0,
+   "at": "2026-12-25T16:43:19+09:00",
+   "pages": [
+    {
+     "text": "ブロック 0  134,217,728 バイト  dn1 dn2\nブロック 1  134,217,728 バイト  dn2 dn3\nブロック 2   30,168,311 バイト  dn1 dn3"
+    }
+   ]
+  },
+  "on-disk": {
+   "command": "docker exec shiosai-dn1 bash -c '\nfind /data/data -name \"blk_*\" -size +20M -printf \"%s  %f\\n\" | sort -k2'",
+   "exit": 0,
+   "at": "2026-12-25T16:43:19+09:00",
+   "pages": [
+    {
+     "text": "134217728  blk_1073741916\n134217728  blk_1073741919\n134217728  blk_1073741922\n30168311  blk_1073741924"
+    }
+   ]
+  },
+  "before": {
+   "command": "labs/ch06/watch.sh 6",
+   "exit": 0,
+   "at": "2026-12-25T16:44:19+09:00",
+   "pages": [
+    {
+     "text": "経過(秒)  動いている  止まった  複製不足  複製の途中\n      0           3         0         0         0\n     10           3         0         0         0\n     20           3         0         0         0\n     30           3         0         0         0\n     40           3         0         0         0\n     50           3         0         0         0\n     60           3         0         0         0"
+    }
+   ]
+  },
+  "stop": {
+   "command": "docker stop shiosai-dn3\nlabs/ch06/watch.sh 15",
+   "exit": 0,
+   "at": "2026-12-25T16:46:50+09:00",
+   "pages": [
+    {
+     "text": "shiosai-dn3\n経過(秒)  動いている  止まった  複製不足  複製の途中\n      0           3         0         0         0\n     10           3         0         0         0\n     20           3         0         0         0\n     30           3         0         0         0\n     40           3         0         0         0\n     50           3         0         0         0\n     60           2         1         0         0\n     70           2         1         0         0\n     80           2         1        91         4\n     90           2         1        91         0\n    100           2         1        91         0\n    110           2         1        91         0\n    120           2         1        91         0\n    130           2         1        91         0\n    140           2         1        91         0\n    150           2         1        91         0"
+    }
+   ]
+  },
+  "under": {
+   "command": "docker exec shiosai-client bash -c '\nfor d in clicks orders; do\n  echo \"$d: $(hdfs fsck /shiosai/$d 2>/dev/null |\n    grep \"Under-replicated blocks\" | head -1)\"\ndone'",
+   "exit": 0,
+   "at": "2026-12-25T16:46:53+09:00",
+   "pages": [
+    {
+     "text": "clicks:  Under-replicated blocks:\t0 (0.0 %)\norders:  Under-replicated blocks:\t91 (100.0 %)"
+    }
+   ]
+  },
+  "read": {
+   "command": "docker exec shiosai-client bash -c \\\n  'hdfs dfs -cat /shiosai/orders/*.csv | grep -vc ^order_id'",
+   "exit": 0,
+   "at": "2026-12-25T16:46:55+09:00",
+   "pages": [
+    {
+     "text": "1000000"
+    }
+   ]
+  },
+  "back": {
+   "command": "docker start shiosai-dn3\nsleep 20\nlabs/ch06/watch.sh 0",
+   "exit": 0,
+   "at": "2026-12-25T16:47:15+09:00",
+   "pages": [
+    {
+     "text": "shiosai-dn3\n経過(秒)  動いている  止まった  複製不足  複製の途中\n      0           3         0         0         0"
+    }
+   ]
+  },
+  "image-before": {
+   "command": "docker exec shiosai-nn1 bash -c \\\n  'cd /data/name/current; stat -c \"%10s  %n\" *'",
+   "exit": 0,
+   "at": "2026-12-25T16:47:15+09:00",
+   "pages": [
+    {
+     "text": "   1048576  edits_inprogress_0000000000000000001\n       401  fsimage_0000000000000000000\n        62  fsimage_0000000000000000000.md5\n         2  seen_txid\n       214  VERSION"
+    }
+   ]
+  },
+  "edits": {
+   "command": "docker exec shiosai-nn1 bash -c '\nhdfs oev -p stats -i /data/name/current/edits_inprogress_* \\\n  -o /dev/stdout 2>/dev/null | grep -vE \": +0$|: null\"'",
+   "exit": 0,
+   "at": "2026-12-25T16:47:16+09:00",
+   "pages": [
+    {
+     "text": "    VERSION                             : -67\n    OP_ADD                         (  0): 94\n    OP_RENAME_OLD                  (  1): 94\n    OP_MKDIR                       (  3): 3\n    OP_CLOSE                       (  9): 94\n    OP_START_LOG_SEGMENT           ( 24): 1\n    OP_SET_GENSTAMP_V2             ( 31): 100\n    OP_ALLOCATE_BLOCK_ID           ( 32): 100\n    OP_ADD_BLOCK                   ( 33): 100"
+    }
+   ]
+  },
+  "image-after": {
+   "command": "docker exec shiosai-client bash -c '\nhdfs dfsadmin -safemode enter\nhdfs dfsadmin -saveNamespace\nhdfs dfsadmin -safemode leave'\ndocker exec shiosai-nn1 bash -c \\\n  'cd /data/name/current; stat -c \"%10s  %n\" *'",
+   "exit": 0,
+   "at": "2026-12-25T16:47:21+09:00",
+   "pages": [
+    {
+     "text": "Safe mode is ON\nSave namespace successful\nSafe mode is OFF\n     56458  edits_0000000000000000001-0000000000000000587\n   1048576  edits_inprogress_0000000000000000588\n       401  fsimage_0000000000000000000\n        62  fsimage_0000000000000000000.md5\n      7970  fsimage_0000000000000000587\n        62  fsimage_0000000000000000587.md5\n         4  seen_txid\n       214  VERSION"
+    }
+   ]
+  },
+  "restart": {
+   "command": "docker exec shiosai-client hdfs dfs -touchz /shiosai/after-checkpoint\ndocker restart shiosai-nn1\nsleep 10\ndocker logs --since 20s shiosai-nn1 2>&1 | grep -oE \\\n  \"Loaded image for txid [0-9]+|total edits [0-9]+\"\ndocker exec shiosai-client hdfs dfs -ls -C /shiosai",
+   "exit": 0,
+   "at": "2026-12-25T16:47:35+09:00",
+   "pages": [
+    {
+     "text": "shiosai-nn1\nLoaded image for txid 587\ntotal edits 3\n/shiosai/after-checkpoint\n/shiosai/clicks\n/shiosai/orders"
+    }
+   ]
+  },
+  "check": {
+   "command": "docker exec shiosai-client hdfs dfsadmin -safemode wait\ndocker exec shiosai-client hdfs dfs -rm -skipTrash /shiosai/after-checkpoint\n./labctl check 6",
+   "exit": 0,
+   "at": "2026-12-25T16:48:10+09:00",
+   "pages": [
+    {
+     "text": "Safe mode is OFF\nDeleted /shiosai/after-checkpoint\nOK  動いている DataNode：3\nOK  複製が足りないブロック：0\nOK  注文のファイルの数：91\nOK  clicks/2026-09.jsonl のバイト数：270877850\nOK  clicks/2026-10.jsonl のバイト数：281830028\nOK  clicks/2026-11.jsonl のバイト数：298603767"
+    }
+   ]
+  }
+ }
+}

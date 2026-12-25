@@ -18,6 +18,7 @@ raw/clean/ で、--src で変えられます。
         ],
         "masks": [[x0, y0, x1, y1]],     # ぼかす範囲（撮影時に消し忘れたものだけ）
         "dim": False,                    # True なら枠の外を少し暗くする
+        "crop": [x0, y0, x1, y1],        # 注記を描いた後に切り出す範囲（位置は切り出す前のピクセル）
     }
 """
 import argparse
@@ -119,6 +120,8 @@ def annotate(src, dst, spec):
         c = badge_pos(b, where, img.size)
         if c:
             draw_badge(d, c, i)
+    if spec.get("crop"):
+        img = img.crop(spec["crop"])
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     img.save(dst, optimize=True)
 
