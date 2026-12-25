@@ -1,0 +1,134 @@
+{
+ "steps": {
+  "config": {
+   "command": "sed -n '/^  - job_name: hdfs-namenode/,/^  - job_name: node/p' \\\n  labs/monitoring/prometheus.yml",
+   "exit": 0,
+   "at": "2026-12-26T00:36:11+09:00",
+   "pages": [
+    {
+     "text": "  - job_name: hdfs-namenode\n    metrics_path: /prom\n    static_configs: [{targets: [\"nn1:9870\", \"nn2:9870\"]}]\n    metric_relabel_configs:\n      # 書くたびに変わる値がラベルに入っている。残すと、系列が増え続ける\n      - {regex: totalsynctimes|enabledecpolicies, action: labeldrop}\n  - job_name: hdfs-datanode\n    metrics_path: /prom\n    static_configs: [{targets: [\"dn1:9864\", \"dn2:9864\", \"dn3:9864\"]}]\n  - job_name: yarn\n    metrics_path: /prom\n    static_configs: [{targets: [\"rm:8088\"]}]\n  - job_name: yunikorn\n    metrics_path: /ws/v1/metrics\n    static_configs: [{targets: [\"yunikorn-service.yunikorn:9080\"]}]\n  - job_name: kube-state-metrics\n    static_configs: [{targets: [\"kube-state-metrics:8080\"]}]\n  - job_name: node"
+    }
+   ]
+  },
+  "install": {
+   "command": "cp labs/hadoop/conf/core-site.xml labs/hadoop/conf-rm/\ndocker compose up -d --force-recreate 2>/dev/null\nkubectl create namespace monitoring\nkubectl -n monitoring create secret generic grafana-admin \\\n  --from-literal=password=\"$(openssl rand -hex 16)\"\nkubectl apply -k labs/monitoring | grep -c created\nfor d in prometheus grafana kube-state-metrics node-exporter; do\n  kubectl -n monitoring rollout status deploy/$d --timeout=5m\ndone\ndocker exec shiosai-client hdfs dfsadmin -safemode wait | cut -c1-20",
+   "exit": 0,
+   "at": "2026-12-26T00:37:03+09:00",
+   "pages": [
+    {
+     "text": "namespace/monitoring created\nsecret/grafana-admin created\n18\nWaiting for deployment \"prometheus\" rollout to finish: 0 of 1 updated replicas are available...\ndeployment \"prometheus\" successfully rolled out\nWaiting for deployment \"grafana\" rollout to finish: 0 of 1 updated replicas are available...\ndeployment \"grafana\" successfully rolled out\ndeployment \"kube-state-metrics\" successfully rolled out\ndeployment \"node-exporter\" successfully rolled out\nSafe mode is OFF in \nSafe mode is OFF in"
+    }
+   ]
+  },
+  "up": {
+   "command": "python3 labs/monitoring/ask.py up job instance",
+   "exit": 0,
+   "at": "2026-12-26T00:37:04+09:00",
+   "pages": [
+    {
+     "text": "job                 instance                        値\nhdfs-datanode       dn1:9864                        1\nhdfs-datanode       dn2:9864                        1\nhdfs-datanode       dn3:9864                        1\nhdfs-namenode       nn1:9870                        1\nhdfs-namenode       nn2:9870                        1\nkube-state-metrics  kube-state-metrics:8080         1\nnode                node-exporter:9100              1\nprometheus          localhost:9090                  1\nyarn                rm:8088                         1\nyunikorn            yunikorn-service.yunikorn:9080  1"
+    }
+   ]
+  },
+  "pods": {
+   "command": "sed -n '/^  - job_name: pods/,$p' labs/monitoring/prometheus.yml\ngrep 'prometheus.io' labs/ch16/spark.conf | sed 's/  */ /'\nsed -n '/^rules/,/^---/p' labs/monitoring/prometheus.yaml",
+   "exit": 0,
+   "at": "2026-12-26T00:37:04+09:00",
+   "pages": [
+    {
+     "text": "  - job_name: pods\n    scrape_interval: 5s\n    kubernetes_sd_configs: [{role: pod}]\n    relabel_configs:\n      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]\n        regex: \"true\"\n        action: keep\n      - source_labels: [__meta_kubernetes_pod_phase]\n        regex: Running\n        action: keep\n      # 集める URL は、注釈の path と port から作る\n      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]\n        regex: (.+)\n        target_label: __metrics_path__\n      - source_labels:\n          - __meta_kubernetes_pod_ip\n          - __meta_kubernetes_pod_annotation_prometheus_io_port\n        regex: (.+);(\\d+)\n        replacement: $1:$2\n        target_label: __address__\n      # Pod の名前と名前空間を、ラベルとして残す\n      - source_labels: [__meta_kubernetes_namespace]\n        target_label: namespace\n      - source_labels: [__meta_kubernetes_pod_name]\n        target_label: pod\n      - source_labels: [__meta_kubernetes_pod_name]\n        target_label: instance\nspark.kubernetes.driver.annotation.prometheus.io/scrape true\nspark.kubernetes.driver.annotation.prometheus.io/port 4040\nspark.kubernetes.driver.annotation.prometheus.io/path /metrics/executors/prometheus\nrules:\n  - {apiGroups: [\"\"], resources: [pods], verbs: [get, list, watch]}\n---"
+    }
+   ]
+  },
+  "spark": {
+   "command": "labs/ch16/submit.sh batch --name revisit --py-files \\\n  hdfs:///shiosai/jobs/tables.py,hdfs:///shiosai/jobs/measure.py \\\n  hdfs:///shiosai/jobs/revisit.py 4 | head -1\nsleep 5\npython3 labs/monitoring/ask.py --since 70s --step 10s \\\n  'sum by (part) (\n     label_replace(metrics_executor_activeTasks,\n       \"part\", \"動いているタスク\", \"\", \"\")\n     or label_replace(metrics_executor_completedTasks_total,\n       \"part\", \"終わったタスク\", \"\", \"\")\n     or label_replace(metrics_executor_failedTasks_total,\n       \"part\", \"失敗したタスク\", \"\", \"\"))' part",
+   "exit": 0,
+   "at": "2026-12-26T00:37:59+09:00",
+   "pages": [
+    {
+     "text": "revisit-ba7ac3a2add94422-driver：Succeeded\n時刻      動いているタスク  失敗したタスク  終わったタスク\n00:37:19  0                 0               0\n00:37:29  6                 0               1\n00:37:39  9                 0               14\n00:37:49  9                 0               45"
+    }
+   ]
+  },
+  "queue": {
+   "command": "python3 labs/monitoring/ask.py --since 80s --step 10s \\\n  'yunikorn_queue_resource{queue=\"root.batch\", resource=\"vcore\",\n     state=~\"allocated|pending\"} / 1000' state",
+   "exit": 0,
+   "at": "2026-12-26T00:38:00+09:00",
+   "pages": [
+    {
+     "text": "時刻      allocated  pending\n00:36:49  0          0\n00:36:59  0          0\n00:37:09  0          0\n00:37:19  7          0\n00:37:29  7          0\n00:37:39  7          0\n00:37:49  7          0\n00:37:59  7          0"
+    }
+   ]
+  },
+  "series": {
+   "command": "docker exec shiosai-client \\\n  curl -s http://nn1:9870/prom http://nn2:9870/prom |\n  grep '^fs_namesystem_missing_blocks{.*\"active\"' | tr ',' '\\n'\ngrep -B1 labeldrop labs/monitoring/prometheus.yml\npython3 labs/monitoring/ask.py \\\n  'topk(5, count by (job) ({__name__=~\".+\"}))' job",
+   "exit": 0,
+   "at": "2026-12-26T00:38:00+09:00",
+   "pages": [
+    {
+     "text": "fs_namesystem_missing_blocks{context=\"dfs\"\ntotalsynctimes=\"1743 391 \"\nenabledecpolicies=\"RS-6-3-1024k\"\nhastate=\"active\"\nhostname=\"nn2\"} 0\n      # 書くたびに変わる値がラベルに入っている。残すと、系列が増え続ける\n      - {regex: totalsynctimes|enabledecpolicies, action: labeldrop}\njob                 値\nhdfs-datanode       1,119\nhdfs-namenode       2,149\nkube-state-metrics  1,816\nnode                1,049\nyunikorn            1,087"
+    }
+   ]
+  },
+  "board": {
+   "command": "sed -n '/(\"1\\. /,/^    \\]),/p' labs/monitoring/boards/platform.py\npython3 labs/monitoring/board.py",
+   "exit": 0,
+   "at": "2026-12-26T00:38:22+09:00",
+   "pages": [
+    {
+     "text": "    (\"1. データを失わず、書けるか（HDFS）\", [\n        (\"stat\", \"active の NameNode\", 4, \"none\",\n         [(None, \"red\"), (1, \"green\"), (2, \"red\")],\n         [(f\"count({NN('capacity_total')}) or vector(0)\", \"\")]),\n        (\"stat\", \"生きている DataNode\", 4, \"none\",\n         [(None, \"red\"), (3, \"green\")],\n         [(f\"max({NN('num_live_data_nodes')})\", \"\")]),\n        (\"stat\", \"複製が足りない\", 4, \"none\", ZERO,\n         [(f\"max({NN('low_redundancy_blocks')})\", \"\")]),\n        (\"stat\", \"どこにもない\", 4, \"none\", ZERO,\n         [(f\"max({NN('missing_blocks')})\", \"\")]),\n        (\"stat\", \"使った容量\", 4, \"percentunit\",\n         [(None, \"green\"), (0.7, \"orange\"), (0.85, \"red\")],\n         [(f\"max(1 - {NN('capacity_remaining')}\"\n           f\" / {NN('capacity_total')})\", \"\")]),\n        (\"stat\", \"集められない相手\", 4, \"none\", ZERO,\n         [(\"count(up{job!='pods'} == 0) or vector(0)\", \"\")]),\n    ]),\ndashboards/platform.json：問い 4、パネル 16"
+    }
+   ]
+  },
+  "broken": {
+   "command": "docker stop shiosai-dn3\nfor i in 1 2 3; do\n  labs/ch16/submit.sh batch --name \"revisit-$i\" --py-files \\\n  hdfs:///shiosai/jobs/tables.py,hdfs:///shiosai/jobs/measure.py \\\n  hdfs:///shiosai/jobs/revisit.py 4 | head -1 &\ndone; wait\npython3 labs/monitoring/ask.py --since 100s --step 20s \\\n  'max by (__name__) ({__name__=~\n    \"fs_namesystem_(num_live_data_nodes|low_redundancy_blocks)\",\n    hastate=\"active\"})' __name__",
+   "exit": 0,
+   "at": "2026-12-26T00:44:45+09:00",
+   "pages": [
+    {
+     "text": "shiosai-dn3\nrevisit-3-38ce71a2adde6c98-driver：Succeeded\nrevisit-1-dc00d6a2adde6cc8-driver：Succeeded\nrevisit-2-80b75fa2adde6cc7-driver：Succeeded\n時刻      fs_namesystem_low_redundancy_blocks  fs_namesystem_num_live_data_nodes\n00:43:04  0                                    3\n00:43:24  0                                    3\n00:43:44  2                                    2\n00:44:04  0                                    2\n00:44:24  1,138                                2\n00:44:44  1,161                                2"
+    }
+   ]
+  },
+  "fixed": {
+   "command": "docker start shiosai-dn3\nsleep 75\npython3 labs/monitoring/ask.py \\\n  'max by (__name__) ({__name__=~\n    \"fs_namesystem_(num_live_data_nodes|low_redundancy_blocks)\",\n    hastate=\"active\"})' __name__",
+   "exit": 0,
+   "at": "2026-12-26T00:46:09+09:00",
+   "pages": [
+    {
+     "text": "shiosai-dn3\n__name__                             値\nfs_namesystem_low_redundancy_blocks  0\nfs_namesystem_num_live_data_nodes    3"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 17",
+   "exit": 0,
+   "at": "2026-12-26T00:46:10+09:00",
+   "pages": [
+    {
+     "text": "OK  取れている収集先：10\nOK  取れない収集先：0\nOK  active の NameNode の系列：1\nOK  Grafana の画面：基盤の状態"
+    }
+   ]
+  },
+  "always-red": {
+   "command": "low='max(fs_namesystem_low_redundancy_blocks{hastate=\"active\"})'\npython3 labs/monitoring/ask.py \"$low\"\ndocker exec shiosai-client bash -c '\nhdfs fsck / 2>/dev/null | grep \"Under replicated\" |\n  sed -E \"s/ BP-.*Target/ … Target/; s/, 0 decom.*//\"'",
+   "exit": 0,
+   "at": "2026-12-26T00:49:58+09:00",
+   "pages": [
+    {
+     "text": "値\n4\n/user/analysis/.staging/job_1798212990250_0004/job.jar:  Under replicated … Target Replicas is 10 but found 3 live replica(s)\n/user/analysis/.staging/job_1798212990250_0004/job.split:  Under replicated … Target Replicas is 10 but found 3 live replica(s)\n/user/batch/.staging/job_1798212990250_0003/job.jar:  Under replicated … Target Replicas is 10 but found 3 live replica(s)\n/user/batch/.staging/job_1798212990250_0003/job.split:  Under replicated … Target Replicas is 10 but found 3 live replica(s)"
+    }
+   ]
+  },
+  "clean": {
+   "command": "docker exec shiosai-client bash -c '\nyarn application -list 2>/dev/null | grep -c ^application_\nhdfs dfs -rm -r -skipTrash \"/user/*/.staging/job_*\" | wc -l'\nsleep 20\npython3 labs/monitoring/ask.py \"$low\"",
+   "exit": 0,
+   "at": "2026-12-26T00:50:21+09:00",
+   "pages": [
+    {
+     "text": "0\n2\n値\n0"
+    }
+   ]
+  }
+ }
+}
