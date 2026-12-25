@@ -17,6 +17,8 @@ spec:
             - {name: admin, mountPath: /users/admin}
             - {name: clicks-writer, mountPath: /users/clicks-writer}
             - {name: clicks-reader, mountPath: /users/clicks-reader}
+            - {name: orders-writer, mountPath: /users/orders-writer}
+            - {name: orders-reader, mountPath: /users/orders-reader}
         - name: py
           image: shiosai-kafka-client:2.16.2
           command: [sleep, infinity]
@@ -26,3 +28,6 @@ spec:
         - {name: admin, secret: {secretName: admin}}
         - {name: clicks-writer, secret: {secretName: clicks-writer}}
         - {name: clicks-reader, secret: {secretName: clicks-reader}}
+        # 第20章で作る。まだなくても、Pod は動く
+        - {name: orders-writer, secret: {secretName: orders-writer, optional: true}}
+        - {name: orders-reader, secret: {secretName: orders-reader, optional: true}}

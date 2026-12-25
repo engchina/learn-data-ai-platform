@@ -9,14 +9,16 @@ here=$(cd "$(dirname "$0")" && pwd)
 pod() { kubectl --context kind-shiosai-a -n kafka exec -i deploy/kafka-client -c "$@"; }
 if [[ $program == *.py ]]; then
   [ -f "$program" ] && dir=$(dirname "$program") || dir=$here
-  { tar c -C "$here" $(cd "$here" && ls ./*.py) && tar c -C "$dir" "$(basename "$program")"; } | pod py -- tar x -i -C /tmp || exit 1
-  pod py -- python "/tmp/$(basename "$program")" "$@"
+  to=/tmp/$(basename "$(cd "$dir" && pwd)")      # 章ごとに分けて置く
+  { tar c -C "$here" $(cd "$here" && ls ./*.py) && tar c -C "$dir" "$(basename "$program")"; } |
+    pod py -- sh -c 'mkdir -p "$0" && tar x -i -C "$0"' "$to" || exit 1
+  pod py -- python "$to/$(basename "$program")" "$@"
 else
   pod cli -- bash -c '
     umask 077; conf=$(mktemp); trap "rm -f $conf" EXIT
     { echo security.protocol=SASL_PLAINTEXT; echo sasl.mechanism=SCRAM-SHA-512
       echo "sasl.jaas.config=$(cat "/users/$0/sasl.jaas.config")"; } > "$conf"
     program=$1; shift
-    "/opt/kafka/bin/$program.sh" --bootstrap-server shiosai-kafka-kafka-bootstrap:9092 --command-config "$conf" "$@"
+    "/opt/kafka/bin/$program.sh" --bootstrap-server shiosai-kafka-kafka-bootstrap:9092 --command-config "$conf" "$@" 2> >(grep -v " WARN " >&2)
   ' "$user" "$program" "$@"
 fi

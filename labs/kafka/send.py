@@ -1,6 +1,8 @@
 """標準入力の JSON を 1 行ずつ、トピックへ送る
 
-    send.py <利用者> <トピック> <キーにする列> [-c 名前=値]…
+    send.py <利用者> <トピック> <キーにする列> [-c 名前=値]… [--no-empty-key]
+
+--no-empty-key を付けると、キーにする列が空の行は、キーなしで送る（付けないと「None」というキーになる）。
 
 終わったら、届いたと確かめられた件数と、パーティションごとの件数を表示する。
 """
@@ -19,6 +21,7 @@ parser.add_argument("user")
 parser.add_argument("topic")
 parser.add_argument("key")
 parser.add_argument("-c", action="append", default=[])
+parser.add_argument("--no-empty-key", action="store_true")
 a = parser.parse_args()
 sent, failed = collections.Counter(), collections.Counter()
 
@@ -34,7 +37,8 @@ producer = Producer(connect(a.user, "acks=all", "enable.idempotence=true", "ling
 began, lines = time.time(), 0
 for line in sys.stdin:
     line = line.strip()
-    key = str(json.loads(line)[a.key]) if a.key != "-" else None
+    key = json.loads(line)[a.key]
+    key = None if key is None and a.no_empty_key else str(key)
     while True:
         try:
             producer.produce(a.topic, value=line, key=key, on_delivery=report)

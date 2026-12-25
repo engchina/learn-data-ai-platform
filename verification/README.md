@@ -23,6 +23,7 @@
 | 第17章 | 2026年12月26日 | [ch17.md](ch17.md)、`logs/sh-ch17.json` |
 | 第18章 | 2026年12月26日 | [ch18.md](ch18.md)、`logs/sh-ch18.json` |
 | 第19章 | 2026年12月26日 | [ch19.md](ch19.md)、`logs/sh-ch19.json` |
+| 第20章 | 2026年12月26日 | [ch20.md](ch20.md)、`logs/sh-ch20.json` |
 | 第35章 | 2026年12月26日 | [ch35.md](ch35.md)、`logs/sh-ch35.json` |
 | 第36章 | 2026年12月26日 | [ch36.md](ch36.md)、`logs/sh-ch36.json` |
 | 第42章 | 2026年12月25日 | [ch42.md](ch42.md)、`logs/sh-ch42.json` |
