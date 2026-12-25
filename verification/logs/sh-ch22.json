@@ -1,0 +1,144 @@
+{
+ "steps": {
+  "peak": {
+   "command": "grep -oP '\"arrived_at\": ?\"\\K[^\"]{16}' \\\n  data/out/medium/clicks/2026-11-27.jsonl |\n  sort | uniq -c | sort -rn | head -3",
+   "exit": 0,
+   "at": "2026-12-26T04:41:56+09:00",
+   "pages": [
+    {
+     "text": "   1109 2026-11-27 23:00\n    386 2026-11-27 21:36\n    364 2026-11-27 21:03"
+    }
+   ]
+  },
+  "ready": {
+   "command": "head -20000 data/out/medium/clicks/2026-11-27.jsonl |\n  kubectl -n kafka exec -i deploy/kafka-client -c cli -- \\\n  sh -c 'cat > /tmp/clicks.jsonl; wc -lc /tmp/clicks.jsonl'\nlabs/kafka/run.sh kafka-topics --create --topic trial-perf \\\n  --partitions 6 --replication-factor 3 \\\n  --config retention.bytes=1073741824 --config segment.bytes=268435456",
+   "exit": 0,
+   "at": "2026-12-26T04:41:59+09:00",
+   "pages": [
+    {
+     "text": "  20000 3388797 /tmp/clicks.jsonl\nCreated topic trial-perf."
+    }
+   ]
+  },
+  "max": {
+   "command": "grep -A9 '= max ]' labs/ch22/measure.sh\nlabs/ch22/measure.sh max",
+   "exit": 0,
+   "at": "2026-12-26T04:47:22+09:00",
+   "pages": [
+    {
+     "text": "if [ \"$1\" = max ]; then\n  p はじめ max acks=all\n  p acks=1 max acks=1\n  p まとめる max acks=all $batch\n  p lz4 max acks=all compression.type=lz4\n  p zstd max acks=all compression.type=zstd\n  p まとめて-lz4 max acks=all $batch compression.type=lz4\n  p まとめて-zstd max acks=all $batch compression.type=zstd\nelse\n  for r in 5 10 20 30 40; do p はじめ $r acks=all; done\n設定             指定    MB/秒  中央値     p99  大きさ   （遅れはミリ秒）\nはじめ            max     47.6     630     942    100%\nacks=1            max    127.8     132    1223    100%\nまとめる          max     96.0     164    1840    100%\nlz4               max    137.2      17      54     31%\nzstd              max     99.5      10      48     18%\nまとめて-lz4      max    218.5       4     562     30%\nまとめて-zstd     max    146.7       6      14     17%"
+    }
+   ]
+  },
+  "rates": {
+   "command": "labs/ch22/measure.sh rates",
+   "exit": 0,
+   "at": "2026-12-26T05:00:45+09:00",
+   "pages": [
+    {
+     "text": "設定             指定    MB/秒  中央値     p99  大きさ   （遅れはミリ秒）\nはじめ              5      5.0       3       8    100%\nはじめ             10     10.0       2       6    100%\nはじめ             20     20.0       3      24    100%\nはじめ             30     29.9       9      30    100%\nはじめ             40     39.9      14     629    100%\nまとめて-zstd       5      5.0      14      25     18%\nまとめて-zstd      10     10.0      13      24     18%\nまとめて-zstd      20     20.0      14      24     17%\nまとめて-zstd      40     39.9      12      22     17%\nまとめて-zstd      60     59.9       9      17     17%\nまとめて-zstd      80     79.9       8      14     17%\nまとめて-zstd     100     99.9       6      13     17%"
+    }
+   ]
+  },
+  "memory": {
+   "command": "for i in 0 1 2; do\n  kubectl -n kafka exec shiosai-kafka-broker-$i -c kafka -- awk '\n    /^(anon|file) / { printf \"%s %d MB  \", $1, $2 / 1e6 }\n    END { print \"\" }' /sys/fs/cgroup/memory.stat\ndone",
+   "exit": 0,
+   "at": "2026-12-26T05:00:45+09:00",
+   "pages": [
+    {
+     "text": "anon 1531 MB  file 566 MB  \nanon 1508 MB  file 590 MB  \nanon 1357 MB  file 737 MB"
+    }
+   ]
+  },
+  "cache": {
+   "command": "labs/kafka/run.sh kafka-topics --create --topic trial-cache \\\n  --partitions 6 --replication-factor 3\nlabs/ch22/fill.sh trial-cache 2000000\npython3 labs/ch22/cache.py trial-cache 2000000",
+   "exit": 0,
+   "at": "2026-12-26T05:01:14+09:00",
+   "pages": [
+    {
+     "text": "Created topic trial-cache.\n2000000 records sent\nメモリーにある  読む速さ     286 MB/秒　ディスクから読んだ量       4 MB\n追い出した後   読む速さ     289 MB/秒　ディスクから読んだ量     357 MB"
+    }
+   ]
+  },
+  "image": {
+   "command": "grep -v '^#' labs/kafka/tiered.Dockerfile\ndocker build -q -t shiosai-kafka:4.4.0-tiered \\\n  -f labs/kafka/tiered.Dockerfile labs/kafka | cut -c1-20\nkind load docker-image shiosai-kafka:4.4.0-tiered --name shiosai-a \\\n  2>/dev/null\ndocker exec shiosai-a-worker crictl images | grep -o '4.4.0-tiered'",
+   "exit": 0,
+   "at": "2026-12-26T05:33:50+09:00",
+   "pages": [
+    {
+     "text": "FROM quay.io/strimzi/kafka:1.4.0-kafka-4.4.0\nARG V=1.2.1\nARG FROM=https://github.com/Aiven-Open/tiered-storage-for-apache-kafka/releases/download\nUSER root\nRUN mkdir -p /opt/kafka/plugins/tiered && cd /opt/kafka/plugins/tiered && \\\n    for part in core s3; do \\\n      mkdir $part && curl -fsSL $FROM/v$V/$part-$V.tgz | tar xz -C $part --strip-components=1; \\\n    done\nUSER 1001\nsha256:2d6e7a34106bb\n4.4.0-tiered"
+    }
+   ]
+  },
+  "bucket": {
+   "command": "uv run -q --python 3.12 --with botocore \\\n  labs/lakehouse/storage.py shiosai-kafka kafka\nlabs/lakehouse/copy-secret.sh rustfs-kafka kafka",
+   "exit": 0,
+   "at": "2026-12-26T05:59:15+09:00",
+   "pages": [
+    {
+     "text": "バケット shiosai-kafka：あります\n利用者 kafka：shiosai-kafka だけを使えます。キーは Secret の rustfs-kafka\nsecret/rustfs-kafka created"
+    }
+   ]
+  },
+  "tier-file": {
+   "command": "sed -n '/^spec/,$p' labs/ch22/tier.yaml",
+   "exit": 0,
+   "at": "2026-12-26T05:33:52+09:00",
+   "pages": [
+    {
+     "text": "spec:\n  kafka:\n    image: shiosai-kafka:4.4.0-tiered\n    template:\n      kafkaContainer:\n        env:\n          - name: AWS_ACCESS_KEY_ID\n            valueFrom: {secretKeyRef: {name: rustfs-kafka, key: access}}\n          - name: AWS_SECRET_ACCESS_KEY\n            valueFrom: {secretKeyRef: {name: rustfs-kafka, key: secret}}\n    tieredStorage:\n      type: custom\n      remoteStorageManager:\n        className: io.aiven.kafka.tieredstorage.RemoteStorageManager\n        classPath: /opt/kafka/plugins/tiered/core/*:/opt/kafka/plugins/tiered/s3/*\n        config:\n          storage.backend.class: io.aiven.kafka.tieredstorage.storage.s3.S3Storage\n          storage.s3.endpoint.url: http://rustfs-svc.lakehouse:9000\n          storage.s3.bucket.name: shiosai-kafka\n          storage.s3.region: us-east-1\n          storage.s3.path.style.access.enabled: \"true\"\n          chunk.size: \"4194304\"          # 4 MB ずつ読む\n    config:\n      rlmm.config.remote.log.metadata.topic.replication.factor: 3"
+    }
+   ]
+  },
+  "tier": {
+   "command": "kubectl -n kafka patch kafka shiosai-kafka --type merge \\\n  --patch-file labs/ch22/tier.yaml\nsleep 20\nkubectl -n kafka wait kafka/shiosai-kafka --for=condition=Ready \\\n  --timeout=10m",
+   "exit": 0,
+   "at": "2026-12-26T05:55:20+09:00",
+   "pages": [
+    {
+     "text": "kafka.kafka.strimzi.io/shiosai-kafka patched\nkafka.kafka.strimzi.io/shiosai-kafka condition met"
+    }
+   ]
+  },
+  "move": {
+   "command": "labs/kafka/run.sh kafka-topics --create --topic trial-old \\\n  --partitions 6 --replication-factor 3 \\\n  --config remote.storage.enable=true \\\n  --config segment.bytes=33554432 --config local.retention.bytes=33554432\nlabs/ch22/fill.sh trial-old 6000000\nwhere=\"uv run -q --python 3.12 --with botocore labs/ch22/where.py\"\n$where trial-old\nsleep 420\n$where trial-old",
+   "exit": 0,
+   "at": "2026-12-26T05:42:02+09:00",
+   "pages": [
+    {
+     "text": "Created topic trial-old.\n6000000 records sent\nブローカー  3,211 MB（複製 3 つの合計）  ここにある     6,000,000 件\nRustFS          0 MB（ファイル   0 個）    ここだけにある         0 件\nブローカー    796 MB（複製 3 つの合計）  ここにある     1,487,113 件\nRustFS      1,007 MB（ファイル  90 個）    ここだけにある 4,512,887 件"
+    }
+   ]
+  },
+  "old": {
+   "command": "labs/kafka/run.sh labs/ch22/old.py trial-old",
+   "exit": 0,
+   "at": "2026-12-26T05:42:07+09:00",
+   "pages": [
+    {
+     "text": "古い（RustFS）        最初の 1 件まで    37 ミリ秒  1 秒に   364,863 件\n同じ所をもう一度      最初の 1 件まで    14 ミリ秒  1 秒に   402,476 件\n新しい（ブローカー）  最初の 1 件まで     6 ミリ秒  1 秒に 1,583,133 件"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 22",
+   "exit": 0,
+   "at": "2026-12-26T05:42:12+09:00",
+   "pages": [
+    {
+     "text": "OK  1 秒に 40 MB を、p99 50 ミリ秒以内で送れる：はい\nOK  複製が足りないパーティション：0\nOK  clicks の件数：64184"
+    }
+   ]
+  },
+  "clean": {
+   "command": "labs/kafka/run.sh kafka-topics --delete --topic 'trial-.*'\nsleep 60\nuv run -q --python 3.12 --with botocore labs/ch22/where.py --bucket\nkubectl -n kafka patch kafka shiosai-kafka --type merge \\\n  --patch-file labs/ch22/off.yaml\nsleep 20\nkubectl -n kafka wait kafka/shiosai-kafka --for=condition=Ready \\\n  --timeout=10m\nkubectl -n kafka exec deploy/kafka-client -c cli -- rm /tmp/clicks.jsonl",
+   "exit": 0,
+   "at": "2026-12-26T05:45:57+09:00",
+   "pages": [
+    {
+     "text": "RustFS に残っているファイル：0 個\nkafka.kafka.strimzi.io/shiosai-kafka patched\nkafka.kafka.strimzi.io/shiosai-kafka condition met"
+    }
+   ]
+  }
+ }
+}

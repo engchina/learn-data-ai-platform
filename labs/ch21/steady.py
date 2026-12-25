@@ -1,6 +1,6 @@
 """第21章：一定の速さで送り続け、途切れた時間と、欠けた数を調べる
 
-    steady.py <トピック> <秒> [1 秒あたりの件数]
+    steady.py <トピック> <秒> [1 秒あたりの件数] [つなぐ設定（名前=値）…]
 """
 import sys
 import time
@@ -11,9 +11,10 @@ from confluent_kafka import Consumer, Producer, TopicPartition
 
 from conn import connect
 
-topic, seconds, rate = sys.argv[1], int(sys.argv[2]), int((sys.argv[3:] or [300])[0])
+numbers, extra = [a for a in sys.argv[2:] if "=" not in a], [a for a in sys.argv[2:] if "=" in a]
+topic, seconds, rate = sys.argv[1], int(numbers[0]), int((numbers[1:] or [300])[0])
 run = str(time.time_ns())
-producer = Producer(connect("admin", "acks=all", "enable.idempotence=true", "linger.ms=5"))
+producer = Producer(connect("admin", "acks=all", "enable.idempotence=true", "linger.ms=5", *extra))
 partitions = len(producer.list_topics(topic, 30).topics[topic].partitions)
 delays, failed, last, gap = [], Counter(), {}, defaultdict(float)
 begin, sent = time.time(), 0
@@ -38,7 +39,7 @@ while (now := time.time()) < begin + seconds:
         producer.poll(0.002)
 producer.flush(300)
 
-consumer = Consumer(connect("admin", "group.id=trial-count", "enable.partition.eof=true"))
+consumer = Consumer(connect("admin", "group.id=trial-count", "enable.partition.eof=true", *extra))
 consumer.assign([TopicPartition(topic, p, 0) for p in range(partitions)])
 found, ended = Counter(), 0
 while ended < partitions:

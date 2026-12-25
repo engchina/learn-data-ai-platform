@@ -25,6 +25,7 @@
 | 第19章 | 2026年12月26日 | [ch19.md](ch19.md)、`logs/sh-ch19.json` |
 | 第20章 | 2026年12月26日 | [ch20.md](ch20.md)、`logs/sh-ch20.json` |
 | 第21章 | 2026年12月26日 | [ch21.md](ch21.md)、`logs/sh-ch21.json` |
+| 第22章 | 2026年12月26日 | [ch22.md](ch22.md)、`logs/sh-ch22.json` |
 | 第35章 | 2026年12月26日 | [ch35.md](ch35.md)、`logs/sh-ch35.json` |
 | 第36章 | 2026年12月26日 | [ch36.md](ch36.md)、`logs/sh-ch36.json` |
 | 第42章 | 2026年12月25日 | [ch42.md](ch42.md)、`logs/sh-ch42.json` |
