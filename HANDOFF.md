@@ -15,7 +15,10 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 ## 现在的状态
 
 - GitHub：`engchina/learn-data-ai-platform`（**私有**），分支 main。
-- 设计是在另一台 PC 上做的，那台配置不够。**从现在起在新机器上开发**，新机器的配置还没有记录。
+- 设计是在另一台 PC 上做的，那台配置不够。**现在在新机器上开发**，配置已测好，记在 `design/03` 第 2 节：CPU、内存、磁盘够用，GPU 只有 8GB（目标 16GB）。
+- 截图已在新机器上试通：WSL2 里运行 `tools/chrome.py open` 和 `bridge`，再用 `tools/shoot.py`（用法见 `design/05` 第 2 节）。
+- 还没装：kind、kubectl、Helm、Maven、JDK 17。Docker 里没有别的容器。
+- `~/.bashrc` 和 `~/.profile` 的 `UV_PYTHON` 指向不存在的 `/usr/bin/python3.12`，所以 uv 命令要加 `--python 3.12`（没有改 tom 的个人配置）。
 - 已有：规则（`CLAUDE.md`）、设计（`design/00〜08`）、工具（`tools/`）、版式（`book/print.css`）、CI（`.github/workflows/book.yml`）。
 - 还没有：章节骨架（`course/`）、数据（`data/`）、图、示例代码。**没有在实机上搭过任何组件。**
 - 已在临时副本里试过：`check.py`、`fill_results.py --check` 通过；`make_skeleton.py` 能生成 55 章骨架；`publish.py` 能组出 PDF，版面检查通过；01 和 08 的要求编号双向一致。
