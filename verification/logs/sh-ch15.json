@@ -1,0 +1,124 @@
+{
+ "steps": {
+  "secrets": {
+   "command": "export COMPOSE_FILE=labs/hadoop/compose.yaml COMPOSE_PROFILES=yarn,spark\ndocker compose stop 2>/dev/null\nkubectl config use-context kind-shiosai-a\nkubectl create namespace lakehouse\nkubectl config set-context --current --namespace lakehouse\nlabs/lakehouse/secrets.sh",
+   "exit": 0,
+   "at": "2026-12-25T22:20:02+09:00",
+   "pages": [
+    {
+     "text": "Switched to context \"kind-shiosai-a\".\nnamespace/lakehouse created\nContext \"kind-shiosai-a\" modified.\nsecret/rustfs-root created\nsecret/polaris-db created\nsecret/polaris-root created"
+    }
+   ]
+  },
+  "rustfs": {
+   "command": "grep -v '^#' labs/lakehouse/rustfs-values.yaml\nhelm repo add rustfs https://charts.rustfs.com --force-update\nhelm install rustfs rustfs/rustfs --version 1.1.0 \\\n  -f labs/lakehouse/rustfs-values.yaml | grep STATUS\nkubectl rollout status deploy/rustfs --timeout=5m | tail -1\nkubectl get pods,pvc | cut -c1-76",
+   "exit": 0,
+   "at": "2026-12-25T22:20:21+09:00",
+   "pages": [
+    {
+     "text": "mode:\n  standalone: {enabled: true}\n  distributed: {enabled: false}\nsecret:\n  existingSecret: rustfs-root\nstorageclass:\n  name: standard\n  dataStorageSize: 50Gi\n  logStorageSize: 1Gi\ningress: {enabled: false}\n\"rustfs\" has been added to your repositories\nSTATUS: deployed\ndeployment \"rustfs\" successfully rolled out\nNAME                          READY   STATUS    RESTARTS   AGE\npod/rustfs-669cc846b6-vjmbl   1/1     Running   0          18s\n\nNAME                                STATUS   VOLUME                         \npersistentvolumeclaim/rustfs-data   Bound    pvc-7ef52e9b-3c96-42e1-9627-f2b\npersistentvolumeclaim/rustfs-logs   Bound    pvc-2ddacaee-bfc0-4844-b12d-755"
+    }
+   ]
+  },
+  "bucket": {
+   "command": "uv run -q --python 3.12 --with botocore \\\n  labs/lakehouse/storage.py shiosai-lake polaris",
+   "exit": 0,
+   "at": "2026-12-25T22:20:22+09:00",
+   "pages": [
+    {
+     "text": "バケット shiosai-lake：あります\n利用者 polaris：shiosai-lake だけを使えます。キーは Secret の rustfs-polaris"
+    }
+   ]
+  },
+  "database": {
+   "command": "kubectl apply -f labs/lakehouse/postgres.yaml\nkubectl rollout status sts/polaris-db --timeout=5m | tail -1\nkubectl apply -f labs/lakehouse/polaris-bootstrap.yaml\nkubectl wait --for=condition=complete job/polaris-bootstrap --timeout=5m\nkubectl logs job/polaris-bootstrap | tail -2",
+   "exit": 0,
+   "at": "2026-12-25T22:20:33+09:00",
+   "pages": [
+    {
+     "text": "service/polaris-db created\nconfigmap/polaris-db-init created\nstatefulset.apps/polaris-db created\npartitioned roll out complete: 1 new pods have been updated...\njob.batch/polaris-bootstrap created\njob.batch/polaris-bootstrap condition met\nRealm 'POLARIS' successfully bootstrapped.\nBootstrap completed successfully."
+    }
+   ]
+  },
+  "polaris": {
+   "command": "grep -v '^#' labs/lakehouse/polaris-values.yaml\nhelm repo add polaris https://downloads.apache.org/polaris/helm-chart \\\n  --force-update\nhelm install polaris polaris/polaris --version 1.9.1 \\\n  -f labs/lakehouse/polaris-values.yaml | grep STATUS\nkubectl rollout status deploy/polaris --timeout=5m | tail -1",
+   "exit": 0,
+   "at": "2026-12-25T22:20:47+09:00",
+   "pages": [
+    {
+     "text": "image:\n  tag: \"1.9.1\"          # チャート 1.9.1 の既定は 1.9.0 のまま\npersistence:\n  type: relational-jdbc\n  relationalJdbc:\n    secret: {name: polaris-db}\nstorage:\n  secret:\n    name: rustfs-polaris\n    awsAccessKeyId: access\n    awsSecretAccessKey: secret\nextraEnv:\n  - {name: AWS_REGION, value: us-east-1}\n\"polaris\" has been added to your repositories\nSTATUS: deployed\ndeployment \"polaris\" successfully rolled out"
+    }
+   ]
+  },
+  "catalog": {
+   "command": "cat labs/lakehouse/access.json\npython3 labs/lakehouse/catalog.py",
+   "exit": 0,
+   "at": "2026-12-25T22:20:49+09:00",
+   "pages": [
+    {
+     "text": "{\n  \"catalog\": \"shiosai\",\n  \"namespaces\": [\"market\", \"internal\"],\n  \"roles\": {\n    \"writer\": {\"*\": [\"CATALOG_MANAGE_CONTENT\"]},\n    \"reader\": {\n      \"*\": [\"NAMESPACE_LIST\"],\n      \"market\": [\"NAMESPACE_READ_PROPERTIES\", \"TABLE_LIST\",\n                 \"TABLE_READ_PROPERTIES\", \"TABLE_READ_DATA\"]\n    }\n  },\n  \"users\": {\"spark\": \"writer\", \"viewer\": \"reader\"}\n}\nwriter（利用者 spark）\n  *         CATALOG_MANAGE_CONTENT\nreader（利用者 viewer）\n  *         NAMESPACE_LIST\n  market    NAMESPACE_READ_PROPERTIES, TABLE_LIST, TABLE_READ_DATA, TABLE_READ_PROPERTIES"
+    }
+   ]
+  },
+  "load": {
+   "command": "docker build -q -t shiosai-spark:4.1.4 \\\n  -f labs/lakehouse/spark.Dockerfile labs/lakehouse >/dev/null\nkind load docker-image shiosai-spark:4.1.4 --name shiosai-a \\\n  --nodes shiosai-a-worker,shiosai-a-worker2,shiosai-a-worker3 -q\nkubectl apply -f labs/lakehouse/spark-client.yaml\nkubectl rollout status deploy/spark-client --timeout=5m | tail -1\ntar -C data/out/medium -c users.csv sellers.csv listings.csv |\n  kubectl exec -i deploy/spark-client -- bash -c '\n    mkdir -p /tmp/master && tar -C /tmp/master -x --no-same-owner'\ngrep '^CREATE OR' labs/ch15/load.sql\nlabs/lakehouse/sql.sh labs/ch15/load.sql",
+   "exit": 0,
+   "at": "2026-12-25T22:21:16+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/spark-client created\ndeployment \"spark-client\" successfully rolled out\nCREATE OR REPLACE TABLE market.sellers USING iceberg AS SELECT * FROM csv_sellers;\nCREATE OR REPLACE TABLE market.listings USING iceberg AS SELECT * FROM csv_listings;\nCREATE OR REPLACE TABLE internal.users USING iceberg AS SELECT * FROM csv_users;\nname             rows\nmarket.sellers   5000\nmarket.listings  60000\ninternal.users   100000"
+    }
+   ]
+  },
+  "restart": {
+   "command": "kubectl delete pod polaris-db-0 -o name\nkubectl delete pod -l app.kubernetes.io/name=polaris -o name\nkubectl rollout status sts/polaris-db --timeout=5m | tail -1\nkubectl rollout status deploy/polaris --timeout=5m | tail -1\nlabs/lakehouse/sql.sh \"SHOW TABLES IN market\"",
+   "exit": 0,
+   "at": "2026-12-25T22:21:37+09:00",
+   "pages": [
+    {
+     "text": "pod/polaris-db-0\npod/polaris-7cb75945fd-7d9lj\npartitioned roll out complete: 1 new pods have been updated...\ndeployment \"polaris\" successfully rolled out\nnamespace  tableName  isTemporary\nlistings              \nsellers"
+    }
+   ]
+  },
+  "grants": {
+   "command": "python3 labs/lakehouse/catalog.py show",
+   "exit": 0,
+   "at": "2026-12-25T22:21:37+09:00",
+   "pages": [
+    {
+     "text": "writer（利用者 spark）\n  *         CATALOG_MANAGE_CONTENT\nreader（利用者 viewer）\n  *         NAMESPACE_LIST\n  market    NAMESPACE_READ_PROPERTIES, TABLE_LIST, TABLE_READ_DATA, TABLE_READ_PROPERTIES"
+    }
+   ]
+  },
+  "viewer": {
+   "command": "sql=\"labs/lakehouse/sql.sh -u viewer\"\n$sql \"SELECT category, count(*) AS n FROM market.listings\n  GROUP BY category ORDER BY n DESC LIMIT 3\"\necho \"--- 足す\"\n$sql \"INSERT INTO market.sellers SELECT * FROM market.sellers LIMIT 1\"\necho \"--- 表を消す\"\n$sql \"DROP TABLE market.sellers\"\necho \"--- internal を読む\"\n$sql \"SELECT email FROM internal.users LIMIT 1\"",
+   "exit": 1,
+   "at": "2026-12-25T22:22:30+09:00",
+   "pages": [
+    {
+     "text": "category      n\n本            7618\n雑貨          7596\nハンドメイド  7540\n--- 足す\nAccessDeniedException: Access Denied (Service: S3, Status Code: 403)\n--- 表を消す\nForbiddenException: Forbidden: Principal 'viewer' is not authorized for op DROP_TABLE_WITHOUT_PURGE\n--- internal を読む\nForbiddenException: Forbidden: Principal 'viewer' is not authorized for op LOAD_TABLE_WITH_READ_DELEGATION"
+    }
+   ]
+  },
+  "vended": {
+   "command": "uv run -q --python 3.12 --with boto3 labs/ch15/vended.py",
+   "exit": 0,
+   "at": "2026-12-25T22:22:31+09:00",
+   "pages": [
+    {
+     "text": "spark が market.listings を開いたときのキー（あと 60 分使える）\n  この表のファイルを読む：できる\n  この表の場所に書く：できる\n  ほかの表の場所に書く：断られる（AccessDenied）\n  ほかの表のファイルを一覧する：断られる（AccessDenied）\nviewer が market.listings を開いたときのキー（あと 59 分使える）\n  この表のファイルを読む：できる\n  この表の場所に書く：断られる（AccessDenied）\n  ほかの表の場所に書く：断られる（AccessDenied）\n  ほかの表のファイルを一覧する：断られる（AccessDenied）"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 15",
+   "exit": 0,
+   "at": "2026-12-25T22:23:32+09:00",
+   "pages": [
+    {
+     "text": "OK  出品者、出品、利用者の件数：5000 60000 100000\nOK  viewer が読んだ出品の件数：60000\nOK  viewer が market.sellers を消す：断られる\nOK  viewer が internal.users を読む：断られる"
+    }
+   ]
+  }
+ }
+}
