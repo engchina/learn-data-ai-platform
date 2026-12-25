@@ -1,0 +1,15 @@
+image:
+  tag: "1.9.1"   # chart 1.9.1 の既定は 1.9.0 のまま
+storage:
+  secret:
+    name: rustfs-root
+    awsAccessKeyId: RUSTFS_ACCESS_KEY
+    awsSecretAccessKey: RUSTFS_SECRET_KEY
+extraEnv:
+  - name: AWS_REGION
+    value: us-east-1
+  - name: POLARIS_BOOTSTRAP_CREDENTIALS
+    valueFrom:
+      secretKeyRef:
+        name: polaris-root
+        key: bootstrap

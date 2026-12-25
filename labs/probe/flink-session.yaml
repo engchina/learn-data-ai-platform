@@ -1,0 +1,30 @@
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: shiosai-flink
+spec:
+  image: shiosai-flink:probe
+  imagePullPolicy: IfNotPresent
+  flinkVersion: v2_2
+  serviceAccount: flink
+  flinkConfiguration:
+    taskmanager.numberOfTaskSlots: "4"
+    execution.checkpointing.interval: 10s
+  podTemplate:
+    spec:
+      containers:
+        - name: flink-main-container
+          env:
+            - name: AWS_REGION
+              value: us-east-1
+            - name: POLARIS_CREDENTIAL
+              valueFrom:
+                secretKeyRef:
+                  name: polaris-flink
+                  key: credential
+  jobManager:
+    resources:
+      requests: {memory: "2048m", cpu: 1}
+  taskManager:
+    resources:
+      requests: {memory: "4096m", cpu: 2}

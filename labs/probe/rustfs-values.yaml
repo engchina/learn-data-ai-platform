@@ -1,0 +1,13 @@
+mode:
+  standalone:
+    enabled: true
+  distributed:
+    enabled: false
+secret:
+  existingSecret: rustfs-root
+storageclass:
+  name: standard
+  dataStorageSize: 20Gi
+  logStorageSize: 1Gi
+ingress:
+  enabled: false

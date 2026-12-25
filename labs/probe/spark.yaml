@@ -1,0 +1,26 @@
+# spark-sql を実行するための常駐の Pod（local モード）。利用者ごとに一つ
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark
+spec:
+  selector:
+    matchLabels: {app: spark}
+  template:
+    metadata:
+      labels: {app: spark}
+    spec:
+      containers:
+        - name: spark
+          image: shiosai-spark:probe
+          imagePullPolicy: IfNotPresent
+          command: ["sleep", "infinity"]
+          resources:
+            requests: {memory: 2Gi, cpu: 1}
+            limits: {memory: 6Gi}
+          env:
+            - {name: AWS_REGION, value: us-east-1}
+            - name: SPARK_CREDENTIAL
+              valueFrom: {secretKeyRef: {name: polaris-spark, key: credential}}
+            - name: READER_CREDENTIAL
+              valueFrom: {secretKeyRef: {name: polaris-reader, key: credential}}

@@ -17,10 +17,11 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 - GitHub：`engchina/learn-data-ai-platform`（**私有**），分支 main。
 - 设计是在另一台 PC 上做的，那台配置不够。**现在在新机器上开发**，配置已测好，记在 `design/03` 第 2 节：CPU、内存、磁盘够用，GPU 只有 8GB（目标 16GB）。
 - 截图已在新机器上试通：WSL2 里运行 `tools/chrome.py open` 和 `bridge`，再用 `tools/shoot.py`（用法见 `design/05` 第 2 节）。
-- 还没装：kind、kubectl、Helm、Maven、JDK 17。Docker 里没有别的容器。
+- kind、kubectl、Helm、JDK 17、Maven 已装好（`java` 默认仍是 25）。
+- **纵线已在实机上打通**：Kafka → Flink → Iceberg（Polaris + RustFS）→ Spark，条数和金额与正确答案一致。结果和注意点在 `design/03` 第 4 节，文件在 `labs/probe/`。kind 集群 `shiosai-probe` 还在运行，没有 tom 同意不要删。
 - `~/.bashrc` 和 `~/.profile` 的 `UV_PYTHON` 指向不存在的 `/usr/bin/python3.12`，所以 uv 命令要加 `--python 3.12`（没有改 tom 的个人配置）。
 - 已有：规则（`CLAUDE.md`）、设计（`design/00〜08`）、工具（`tools/`）、版式（`book/print.css`）、CI（`.github/workflows/book.yml`）。
-- 还没有：章节骨架（`course/`）、数据（`data/`）、图、示例代码。**没有在实机上搭过任何组件。**
+- 还没有：章节骨架（`course/`）、数据（`data/`）、图、示例代码。除纵线用到的组件外，其他组件还没有在实机上搭过。
 - 已在临时副本里试过：`check.py`、`fill_results.py --check` 通过；`make_skeleton.py` 能生成 55 章骨架；`publish.py` 能组出 PDF，版面检查通过；01 和 08 的要求编号双向一致。
 
 ## tom 已经定下的事
@@ -54,9 +55,9 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 
 ## 下一步（按顺序）
 
-1. 请 tom 确认 `design/07-未決事項.md` 的「著者に決めてもらうこと」，至少先定 1〜2（环境、开发用的机器）。
+1. 环境已定：只用这台机器，不用云。其余待定事项在 `design/07-未決事項.md`。
 2. 章节数量已定。如果环境的结论影响了某些 Step，修改 `design/01` 和 `design/08`。改了部的名称，还要改 `tools/publish.py` 和 `tools/make_skeleton.py`。
-3. 在实机上打通 `design/03` 第 4 节第 2 项的一条纵线：Kafka → Flink → Iceberg（Polaris + RustFS）→ Spark。**通过之前不要写第3部以后的正文**，不通就先改版本表。
+3. ~~打通纵线~~ 已完成（2026-12-25），版本表不用改。
 4. 运行 `python tools/make_skeleton.py` 生成骨架。已有的章节不会被覆盖。
 5. 定数据细节，写 `data/generate.py` 和 `answers.json`。
 6. 从第1章开始在实机上操作、截图、写正文。
