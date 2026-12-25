@@ -70,10 +70,10 @@ def main():
             if active and not only:
                 print(f"\n## {title}", flush=True)
             continue
-        if not active or m["skip"]:
+        if m["skip"]:
             continue
-        if only and m["step"] not in only:
-            for line in re.findall(r"^export .*$", m["code"], re.M):
+        if not active or (only and m["step"] not in only):  # 動かさない手順も、環境変数だけは効かせる
+            for line in re.findall(r"^(?:export|unset) .*$", m["code"], re.M):
                 shell.stdin.write(line + "\n")
             continue
         print("$ " + m["code"].rstrip().replace("\n", "\n  "), flush=True)

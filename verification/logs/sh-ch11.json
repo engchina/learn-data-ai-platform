@@ -1,0 +1,134 @@
+{
+ "steps": {
+  "add": {
+   "command": "export RESERVED_PCT=92\nfor n in 1 2 3; do docker compose up -d --no-deps dn$n; sleep 20; done\ndocker compose up -d dn4\nsleep 15\nlabs/ch11/usage.sh",
+   "exit": 0,
+   "at": "2026-12-25T19:08:57+09:00",
+   "pages": [
+    {
+     "text": " Container shiosai-dn1 Running \n Container shiosai-dn2 Running \n Container shiosai-dn3 Running \n Volume shiosai-hdfs-dn4 Creating \n Volume shiosai-hdfs-dn4 Creating \n Volume shiosai-hdfs-dn4 Created \n Volume shiosai-hdfs-dn4 Created \n Container shiosai-dn4 Creating \n Container shiosai-dn4 Created \n Container shiosai-dn4 Starting \n Container shiosai-dn4 Started \n名前      使用量   使用率  ブロック  状態              版\ndn1     5.01 GB   6.22%      600  In Service        3.4.3\ndn2     5.04 GB   6.25%      601  In Service        3.4.3\ndn3     5.03 GB   6.24%      599  In Service        3.4.3\ndn4     0.01 GB   0.01%        8  In Service        3.4.3"
+    }
+   ]
+  },
+  "balance": {
+   "command": "labs/ch11/balance.sh\nlabs/ch11/usage.sh",
+   "exit": 0,
+   "at": "2026-12-25T19:10:00+09:00",
+   "pages": [
+    {
+     "text": "1 回目：3.65 GB (42)\n2 回目：移すものはない\n均し終わりました\n名前      使用量   使用率  ブロック  状態              版\ndn1     4.03 GB   5.00%      584  In Service        3.4.3\ndn2     3.65 GB   4.53%      590  In Service        3.4.3\ndn3     3.71 GB   4.61%      584  In Service        3.4.3\ndn4     3.69 GB   4.58%       50  In Service        3.4.3"
+    }
+   ]
+  },
+  "decommission": {
+   "command": "echo dn4 > labs/hadoop/exclude\ndocker exec shiosai-client hdfs dfsadmin -refreshNodes\nlabs/ch11/decommission.sh dn4",
+   "exit": 0,
+   "at": "2026-12-25T19:11:15+09:00",
+   "pages": [
+    {
+     "text": "Refresh nodes successful for nn1/<IP>:8020\nRefresh nodes successful for nn2/<IP>:8020\n   1 秒  Decommission in progress       写し終えていないブロック 8\n  12 秒  Decommission in progress       写し終えていないブロック 8\n  24 秒  Decommission in progress       写し終えていないブロック 36\n  35 秒  Decommission in progress       写し終えていないブロック 15\n  46 秒  Decommission in progress       写し終えていないブロック 8\n  58 秒  Decommissioned                 写し終えていないブロック 8"
+    }
+   ]
+  },
+  "removed": {
+   "command": "docker compose --profile dn4 rm -sf dn4\ndocker volume rm shiosai-hdfs-dn4\nsleep 75     # NameNode が、dn4 はいなくなったと判断するまで（約 60 秒）\n: > labs/hadoop/exclude\ndocker exec shiosai-client bash -c '\nhdfs dfsadmin -refreshNodes\nhdfs fsck / 2>/dev/null | grep -E \"Status|Under-replicated|Missing blocks\" | head -3'\nlabs/ch11/usage.sh",
+   "exit": 0,
+   "at": "2026-12-25T19:12:34+09:00",
+   "pages": [
+    {
+     "text": " Container shiosai-dn4 Stopping \n Container shiosai-dn4 Stopped \nGoing to remove shiosai-dn4\n Container shiosai-dn4 Removing \n Container shiosai-dn4 Removed \nshiosai-hdfs-dn4\nRefresh nodes successful for nn1/<IP>:8020\nRefresh nodes successful for nn2/<IP>:8020\nStatus: HEALTHY\n Under-replicated blocks:\t8 (1.3266999 %)\n Missing blocks:\t\t0\n名前      使用量   使用率  ブロック  状態              版\ndn1     5.13 GB   6.37%      601  In Service        3.4.3\ndn2     5.16 GB   6.41%      602  In Service        3.4.3\ndn3     4.77 GB   5.92%      597  In Service        3.4.3"
+    }
+   ]
+  },
+  "prepare": {
+   "command": "labs/ch11/traffic.sh start\ndocker exec shiosai-client hdfs dfsadmin -rollingUpgrade prepare >/dev/null 2>&1\nuntil docker exec shiosai-client hdfs dfsadmin -rollingUpgrade query 2>/dev/null |\n  grep \"Proceed with\"; do sleep 5; done",
+   "exit": 0,
+   "at": "2026-12-25T19:13:40+09:00",
+   "pages": [
+    {
+     "text": "読み書きを始めました\nProceed with rolling upgrade:"
+    }
+   ]
+  },
+  "namenodes": {
+   "command": "export NN2_VERSION=3.5.0 NN2_START=\"-rollingUpgrade started\"\ndocker compose up -d --no-deps nn2 2>/dev/null; sleep 30\ndocker exec shiosai-client hdfs haadmin -failover nn1 nn2 | cut -d\" \" -f1-3\nsleep 10\nexport NN1_VERSION=3.5.0 NN1_START=\"-rollingUpgrade started\"\ndocker compose up -d --no-deps nn1 2>/dev/null; sleep 30\ndocker exec shiosai-client hdfs haadmin -getAllServiceState",
+   "exit": 0,
+   "at": "2026-12-25T19:14:55+09:00",
+   "pages": [
+    {
+     "text": "Failover to NameNode\nnn1:8020                                           standby   \nnn2:8020                                           active"
+    }
+   ]
+  },
+  "datanodes": {
+   "command": "export DN1_VERSION=3.5.0 DN2_VERSION=3.5.0 DN3_VERSION=3.5.0\nfor n in 1 2 3; do labs/ch11/up.sh dn$n; done\nlabs/ch11/usage.sh",
+   "exit": 0,
+   "at": "2026-12-25T19:16:24+09:00",
+   "pages": [
+    {
+     "text": "Uptime: 1, Software version: 3.5.0, Config version: core-3.0.0,hdfs-1\nUptime: 1, Software version: 3.5.0, Config version: core-3.0.0,hdfs-1\nUptime: 1, Software version: 3.5.0, Config version: core-3.0.0,hdfs-1\n名前      使用量   使用率  ブロック  状態              版\ndn1     5.13 GB   6.37%    2,009  In Service        3.5.0\ndn2     5.16 GB   6.41%    2,010  In Service        3.5.0\ndn3     4.77 GB   5.92%    2,005  In Service        3.5.0"
+    }
+   ]
+  },
+  "traffic": {
+   "command": "labs/ch11/traffic.sh stop",
+   "exit": 0,
+   "at": "2026-12-25T19:16:24+09:00",
+   "pages": [
+    {
+     "text": "19:14:13 書く 6.7 秒待った\n19:14:56 書く 11.2 秒待った\n19:15:09 書く 1.7 秒待った\n19:15:26 書く 11.2 秒待った\n19:15:38 書く 1.6 秒待った\n19:15:55 書く 11.4 秒待った\n19:16:08 書く 1.7 秒待った\n書く：成功 1,410 回、失敗 0 回、いちばん長い待ち 11.4 秒（19:15:55 から）\n読む：成功 1,410 回、失敗 0 回、いちばん長い待ち 0.0 秒（19:12:42 から）\n書いたファイルのうち、HDFS にある数 1,410"
+    }
+   ]
+  },
+  "layout": {
+   "command": "for v in 3.4.3 3.5.0; do\n  docker run --rm -v ./labs:/labs:ro shiosai-hadoop:$v bash -c '\n    /opt/java/17/bin/java -cp \"$(hadoop classpath)\" /labs/ch11/Layout.java'\ndone",
+   "exit": 0,
+   "at": "2026-12-25T19:19:56+09:00",
+   "pages": [
+    {
+     "text": "3.4.3  NameNode -67  DataNode -57\n3.5.0  NameNode -67  DataNode -57"
+    }
+   ]
+  },
+  "marks": {
+   "command": "docker exec shiosai-client bash -c '\nhdfs dfs -touchz /shiosai/mark-after\nhdfs dfs -rm -skipTrash /shiosai/mark-before\nhdfs dfs -ls -C /shiosai | grep mark'",
+   "exit": 0,
+   "at": "2026-12-25T19:16:41+09:00",
+   "pages": [
+    {
+     "text": "Deleted /shiosai/mark-before\n/shiosai/mark-after"
+    }
+   ]
+  },
+  "rollback": {
+   "command": "began=$SECONDS\ndocker compose stop nn1 nn2 dn1 dn2 dn3 2>/dev/null\nunset NN1_VERSION NN2_VERSION DN1_VERSION DN2_VERSION DN3_VERSION NN2_START\nNN1_START=\"-rollingUpgrade rollback\" docker compose up -d --no-deps nn1 2>/dev/null\nsleep 30\ndocker compose run --rm nn2 hdfs namenode -bootstrapStandby -force \\\n  -nonInteractive 2>&1 | grep -o \"has been successfully formatted\"\ndocker compose up -d --no-deps nn2 2>/dev/null\nDN_START=-rollback docker compose up -d --no-deps dn1 dn2 dn3 2>/dev/null\ndocker exec shiosai-client hdfs dfsadmin -safemode wait\necho \"止まっていた時間 $((SECONDS - began)) 秒\"",
+   "exit": 0,
+   "at": "2026-12-25T19:17:53+09:00",
+   "pages": [
+    {
+     "text": "has been successfully formatted\nSafe mode is OFF in nn1/<IP>:8020\nSafe mode is OFF in nn2/<IP>:8020\n止まっていた時間 72 秒"
+    }
+   ]
+  },
+  "normal": {
+   "command": "unset NN1_START DN_START RESERVED_PCT\ndocker compose up -d --no-deps nn1 2>/dev/null; sleep 30\nfor n in 1 2 3; do docker compose up -d --no-deps dn$n 2>/dev/null; sleep 20; done\nlabs/ch11/usage.sh",
+   "exit": 0,
+   "at": "2026-12-25T19:19:27+09:00",
+   "pages": [
+    {
+     "text": "名前      使用量   使用率  ブロック  状態              版\ndn1     5.13 GB   0.51%    1,055  In Service        3.4.3\ndn2     5.16 GB   0.51%    1,056  In Service        3.4.3\ndn3     4.77 GB   0.47%    1,051  In Service        3.4.3"
+    }
+   ]
+  },
+  "check": {
+   "command": "docker exec shiosai-client bash -c '\nhdfs dfs -ls -C /shiosai | grep mark\necho \"残った読み書きのファイル $(hdfs dfs -ls -C /shiosai/traffic | wc -l)\"'\n./labctl check 11",
+   "exit": 0,
+   "at": "2026-12-25T19:20:44+09:00",
+   "pages": [
+    {
+     "text": "/shiosai/mark-before\n残った読み書きのファイル 454\nOK  3.4.3 で動いている DataNode：3\nOK  HDFS 全体の状態：HEALTHY\nOK  注文の件数：1000000"
+    }
+   ]
+  }
+ }
+}

@@ -24,4 +24,13 @@
   <!-- 自動の切替えと、古い active の締め出し -->
   <property><name>dfs.ha.automatic-failover.enabled</name><value>true</value></property>
   <property><name>dfs.ha.fencing.methods</name><value>shell(/labs/hadoop/fence.sh)</value></property>
+
+  <!-- 第11章：退役させる DataNode の名前を書くファイル（ふだんは空） -->
+  <property><name>dfs.hosts.exclude</name><value>/labs/hadoop/exclude</value></property>
+  <!-- 第11章：ディスクのうち、HDFS に使わせない割合（%）。環境変数 RESERVED_PCT で変える -->
+  <property>
+    <name>dfs.datanode.du.reserved.calculator</name>
+    <value>org.apache.hadoop.hdfs.server.datanode.fsdataset.impl.ReservedSpaceCalculator$ReservedSpaceCalculatorPercentage</value>
+  </property>
+  <property><name>dfs.datanode.du.reserved.pct</name><value>${env.RESERVED_PCT:-0}</value></property>
 </configuration>

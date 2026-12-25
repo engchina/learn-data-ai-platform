@@ -6,7 +6,7 @@ ARG HADOOP=3.4.3
 FROM eclipse-temurin:17.0.21_9-jdk-jammy AS java17
 FROM apache/hadoop:${HADOOP}
 USER root
-RUN usermod -u 1000 hadoop && apt-get update \
+RUN u=$(id -nu 1000 2>/dev/null) && [ "$u" != hadoop ] && userdel "$u"; usermod -u 1000 hadoop && apt-get update \
  && apt-get install -y --no-install-recommends iproute2 && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /data /var/log/hadoop && chown -R hadoop:users /data /var/log/hadoop /opt/hadoop/etc
 COPY --from=java17 /opt/java/openjdk /opt/java/17
