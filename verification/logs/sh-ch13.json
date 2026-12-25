@@ -1,0 +1,94 @@
+{
+ "steps": {
+  "setup": {
+   "command": "export COMPOSE_FILE=labs/hadoop/compose.yaml COMPOSE_PROFILES=yarn,spark\ndocker compose up -d 2>/dev/null\njar=iceberg-spark-runtime-4.1_2.13-1.12.0.jar\nsite=https://repo1.maven.org/maven2/org/apache/iceberg\nmkdir -p .lab\ncurl -sfL -o .lab/$jar $site/iceberg-spark-runtime-4.1_2.13/1.12.0/$jar\ndocker exec -i shiosai-client hdfs dfs -put -f - /spark/$jar < .lab/$jar\ndocker exec shiosai-client bash -c '\nhdfs dfs -mkdir -p /shiosai/lake && hdfs dfs -chown batch /shiosai/lake\nhdfs dfs -ls /spark | awk \"NR > 1 {print \\$5, \\$8}\"'\nsed -n '/^spark/s/  */ /p' labs/hadoop/spark/iceberg.conf",
+   "exit": 0,
+   "at": "2026-12-25T21:18:05+09:00",
+   "pages": [
+    {
+     "text": "0 /spark/events\n48309426 /spark/iceberg-spark-runtime-4.1_2.13-1.12.0.jar\n482989428 /spark/spark-4.1.4-jars.zip\nspark.jars hdfs:///spark/iceberg-spark-runtime-4.1_2.13-1.12.0.jar\nspark.sql.extensions org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions\nspark.sql.catalog.lake org.apache.iceberg.spark.SparkCatalog\nspark.sql.catalog.lake.type hadoop\nspark.sql.catalog.lake.warehouse hdfs:///shiosai/lake\nspark.sql.catalogImplementation in-memory"
+    }
+   ]
+  },
+  "create": {
+   "command": "cat labs/ch13/create.sql\nlabs/ch13/sql.sh labs/ch13/create.sql",
+   "exit": 0,
+   "at": "2026-12-25T21:18:52+09:00",
+   "pages": [
+    {
+     "text": "-- 第13章：HDFS の CSV から、注文の表 orders を作る\nCREATE NAMESPACE IF NOT EXISTS lake.market;\n\nCREATE TEMPORARY VIEW orders_csv (\n  order_id BIGINT, user_id BIGINT, listing_id BIGINT, seller_id BIGINT,\n  quantity INT, item_amount BIGINT, shipping_fee BIGINT, tax BIGINT,\n  total_amount BIGINT, status STRING,\n  ordered_at TIMESTAMP_NTZ, cancelled_at TIMESTAMP_NTZ\n) USING csv OPTIONS (path '/shiosai/orders', header 'true');\n\nCREATE TABLE lake.market.orders\nUSING iceberg\nPARTITIONED BY (days(ordered_at))\nAS SELECT * FROM orders_csv;\n\nSELECT count(*) AS orders, sum(total_amount) AS total\nFROM lake.market.orders;\norders   total\n1000000  8351512721"
+    }
+   ]
+  },
+  "files": {
+   "command": "docker exec shiosai-client bash -c '\nT=/shiosai/lake/market/orders\nhdfs dfs -ls $T/metadata | awk \"NR > 1 {printf \\\"%7s  %s\\n\\\", \\$5, \\$8}\" |\n  sed \"s|$T/||\" | cut -c1-76\nhdfs dfs -ls $T/data | awk \"NR == 2 || NR == 3 {print \\$8}\"\nhdfs dfs -count $T/data | awk \"{print \\\"データのファイル\\\", \\$2}\"'",
+   "exit": 0,
+   "at": "2026-12-25T21:18:56+09:00",
+   "pages": [
+    {
+     "text": "  17316  metadata/f7c2cc81-c7e9-4d14-86ae-efa4e7e4a5f8-m0.avro\n   4461  metadata/snap-4192714019125793424-1-f7c2cc81-c7e9-4d14-86ae-efa4e7e\n   2437  metadata/v1.metadata.json\n      1  metadata/version-hint.text\n/shiosai/lake/market/orders/data/ordered_at_day=2026-09-01\n/shiosai/lake/market/orders/data/ordered_at_day=2026-09-02\nデータのファイル 91"
+    }
+   ]
+  },
+  "trace": {
+   "command": "python3 labs/ch13/metadata.py\nlabs/ch13/sql.sh \"\nSELECT right(path, 7) AS manifest, added_data_files_count AS files\nFROM lake.market.orders.manifests;\nSELECT partition.ordered_at_day AS day, record_count AS rows,\n  file_size_in_bytes AS bytes,\n  readable_metrics.order_id.lower_bound AS min_id,\n  readable_metrics.order_id.upper_bound AS max_id\nFROM lake.market.orders.files ORDER BY day LIMIT 3\"",
+   "exit": 0,
+   "at": "2026-12-25T21:19:39+09:00",
+   "pages": [
+    {
+     "text": "version-hint.text       1\nv1.metadata.json\n  列                    12 列。1 番 order_id（long）… 12 番 cancelled_at\n  分け方                day(ordered_at)\n  スナップショット      4192714019125793424 append ← いまの版\n    manifest-list       snap-4192714019125793424-1-f7c2cc81-c7e9-4d1…\nmanifest    files                  \nm0.avro     91                     \nday         rows   bytes   min_id  max_id\n2026-09-01  9823   177864  1       9823\n2026-09-02  9823   169306  9824    19646\n2026-09-03  9823   169392  19647   29469"
+    }
+   ]
+  },
+  "mistake": {
+   "command": "labs/ch13/sql.sh labs/ch13/day.sql\nlabs/ch13/sql.sh \"\nUPDATE lake.market.orders SET status = 'cancelled'\nWHERE ordered_at >= '2026-10-14' AND ordered_at < '2026-10-15'\"\nlabs/ch13/sql.sh labs/ch13/day.sql",
+   "exit": 0,
+   "at": "2026-12-25T21:21:43+09:00",
+   "pages": [
+    {
+     "text": "status     orders  total\ncancelled  603     4325449\npaid       9220    75518442\nstatus     orders  total\ncancelled  9823    79843891"
+    }
+   ]
+  },
+  "past": {
+   "command": "labs/ch13/sql.sh \"\nSELECT snapshot_id, operation, summary['added-data-files'] AS added,\n  summary['deleted-data-files'] AS deleted,\n  summary['total-data-files'] AS total\nFROM lake.market.orders.snapshots ORDER BY committed_at\"\nfirst=$(labs/ch13/sql.sh \"SELECT min_by(snapshot_id, committed_at) AS id\n  FROM lake.market.orders.snapshots\" | tail -1)\nlabs/ch13/sql.sh \"$(sed \"s/orders$/orders VERSION AS OF $first/\" \\\n  labs/ch13/day.sql)\"",
+   "exit": 0,
+   "at": "2026-12-25T21:23:43+09:00",
+   "pages": [
+    {
+     "text": "snapshot_id          operation  added  deleted  total\n4192714019125793424  append     91     NULL     91\n1188730536070541409  overwrite  1      1        91\nstatus     orders  total\ncancelled  603     4325449\npaid       9220    75518442"
+    }
+   ]
+  },
+  "rollback": {
+   "command": "labs/ch13/sql.sh \"\nCALL lake.system.rollback_to_snapshot('market.orders', $first)\" | cut -c1-76\nlabs/ch13/sql.sh labs/ch13/day.sql\npython3 labs/ch13/metadata.py | grep -v manifest-list",
+   "exit": 0,
+   "at": "2026-12-25T21:25:06+09:00",
+   "pages": [
+    {
+     "text": "previous_snapshot_id  current_snapshot_id\n1188730536070541409   4192714019125793424\nstatus     orders  total\ncancelled  603     4325449\npaid       9220    75518442\nversion-hint.text       3\nv3.metadata.json\n  列                    12 列。1 番 order_id（long）… 12 番 cancelled_at\n  分け方                day(ordered_at)\n  スナップショット      4192714019125793424 append ← いまの版\n  スナップショット      1188730536070541409 overwrite"
+    }
+   ]
+  },
+  "race": {
+   "command": "labs/ch13/submit.sh labs/ch13/race.py",
+   "exit": 0,
+   "at": "2026-12-25T21:16:37+09:00",
+   "pages": [
+    {
+     "text": "1. 二つとも追加\n  A 成功\n  B 成功\n  スナップショット 3\n2. 別の日を更新\n  A 成功\n  B 成功\n  スナップショット 3\n3. 同じ日を更新\n  A 成功\n  B 失敗 ValidationException: Found conflicting files that can …\n  スナップショット 2\n4. 同じ日を、更新と追加\n  A 失敗 ValidationException: Found conflicting files that can …\n  B 成功\n  スナップショット 2\n5. 4 と同じ。更新の分離レベルは snapshot\n  A 成功\n  B 成功\n  スナップショット 3"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 13",
+   "exit": 0,
+   "at": "2026-12-25T21:06:29+09:00",
+   "pages": [
+    {
+     "text": "OK  注文の件数：1000000\nOK  合計金額：8351512721\nOK  日の数：91\nOK  10月14日の取消し：603"
+    }
+   ]
+  }
+ }
+}

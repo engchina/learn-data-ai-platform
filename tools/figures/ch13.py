@@ -1,0 +1,38 @@
+"""第13章の図"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from draw import LINE, SOFT, Fig  # noqa: E402
+
+f = Fig(1000, 640)
+f.text(30, 36, "いまの版はどれか", 16, True)
+f.box(30, 50, 250, 60, "version-hint.text", ["中身は「2」だけ"], "red", size=17, sub=14)
+f.text(330, 36, "表の全体（列、分け方、版の一覧）", 16, True)
+f.box(330, 50, 270, 60, "v1.metadata.json", ["作ったときの表"], "gray", size=17, sub=14)
+f.box(660, 50, 310, 60, "v2.metadata.json", ["10月14日を更新した後"], "red", size=17, sub=14)
+f.arrow((280, 95), (300, 95), (300, 128), (815, 128), (815, 114), color="red")
+f.text(30, 190, "版（スナップショット）", 16, True)
+f.text(30, 214, "この版のマニフェストの一覧", 14)
+f.box(330, 160, 270, 66, "snap-…（1 番目）", [".avro、マニフェストの一覧"], "gray", size=16, sub=14)
+f.box(660, 160, 310, 66, "snap-…（2 番目）", [".avro、マニフェストの一覧"], "red", size=16, sub=14)
+f.arrow((465, 110), (465, 156))
+f.arrow((750, 110), (620, 135), (560, 156), dash=True)
+f.arrow((900, 110), (900, 156), color="red")
+f.text(30, 300, "マニフェスト", 16, True)
+f.text(30, 324, "データのファイルの一覧と、", 14)
+f.text(30, 344, "ファイルごとの最小値・最大値", 14)
+f.box(330, 280, 270, 66, "…-m0.avro", ["91 個のファイル"], "gray", size=16, sub=14)
+f.box(660, 280, 310, 66, "…-m0.avro、…-m1.avro", ["残りの 90 個と外した 1 個、足した 1 個"], "red", size=16, sub=14)
+f.arrow((465, 226), (465, 276))
+f.arrow((815, 226), (815, 276), color="red")
+f.text(30, 440, "データ", 16, True)
+f.text(30, 464, "Parquet。書いた後は変えない", 14)
+f.box(330, 410, 300, 90, "90 日分のファイル", ["二つの版が、同じものを使う"], "gray", size=17, sub=14)
+f.box(330, 530, 300, 76, "10月14日（元のファイル）", ["1 番目の版だけが使う"], "gray", size=16, sub=14)
+f.box(690, 530, 280, 76, "10月14日（新しいファイル）", ["状態の列だけ違う"], "red", size=16, sub=14)
+f.arrow((420, 346), (420, 406))
+f.arrow((340, 346), (310, 372), (310, 568), (326, 568))
+f.arrow((740, 346), (740, 440), (634, 440), color="red")
+f.arrow((880, 346), (880, 526), color="red")
+f.save("ch13/01_iceberg-layout")
