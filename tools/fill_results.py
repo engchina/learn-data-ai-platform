@@ -45,7 +45,7 @@ def render(page):
         return '```text\n' + '\n'.join(lines) + '\n```'
     if page.get('rows'):
         return table(page['rows'])
-    return '```text\n' + (page.get('text') or '').strip() + '\n```'
+    return '```text\n' + (page.get('text') or '').strip('\n').rstrip() + '\n```'
 
 
 def pick(page, cols):

@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -66,6 +67,10 @@ class Report:
 def clusters():
     rc, out, _ = run("kind", "get", "clusters")
     return [c for c in out.splitlines() if c.startswith("shiosai-")] if rc == 0 else []
+
+
+def stopped(cluster):
+    return run("docker", "inspect", "-f", "{{.State.Running}}", f"{cluster}-control-plane")[1] == "false"
 
 
 def one_cluster(name):
@@ -169,7 +174,7 @@ def doctor_host(say):
         say("NG", "Docker", "サーバーにつながりません", "Docker が動いているか、いまの利用者に使う権限があるかを確かめます")
     for name in ("kind", "kubectl", "helm", "mvn", "uv"):
         if not versions[name]:
-            say("NG", name, "見つかりません", "第2章の手順で入れます")
+            say("NG", name, "見つかりません（第2章の Step 2 で入れます）")
         elif matches(name, versions[name]):
             say("OK", name, versions[name])
         else:
@@ -180,14 +185,14 @@ def doctor_host(say):
     elif BOOK["java"] in others:
         say("OK", "java", f"{BOOK['java']} があります（既定は {default}）")
     else:
-        say("NG", "java", f"JDK {BOOK['java']} がありません（既定は {default or 'なし'}）", "第2章の手順で入れます")
+        say("NG", "java", f"JDK {BOOK['java']} がありません（既定は {default or 'なし'}。第2章の Step 2 で入れます）")
     uv_python = os.environ.get("UV_PYTHON", "")
     if uv_python.startswith("/") and not Path(uv_python).exists():
         say("注意", "UV_PYTHON", "ない場所を指しています", "uv run に --python 3.12 を付けるか、シェルの設定から UV_PYTHON を外します")
     inotify = int(Path("/proc/sys/fs/inotify/max_user_instances").read_text())
     if inotify < MIN_INOTIFY:
         say("注意", "inotify の上限", f"max_user_instances は {inotify}（kind の公式の文書の値は {MIN_INOTIFY}）",
-            "ノードの多いクラスターで too many open files が出たら上げます")
+            "クラスターを作った後に、./labctl doctor で空きを確かめます")
     else:
         say("OK", "inotify の上限", str(inotify))
 
@@ -203,6 +208,8 @@ def doctor_data(say):
 
 def doctor_cluster(say, cluster):
     print(f"\n== クラスター {cluster} ==")
+    if stopped(cluster):
+        return say("なし", "止まっています", "", f"使うときは docker start で {cluster}- の名前のコンテナーを起動します")
     rc, _, err = kubectl(cluster, "get", "--raw=/readyz")
     if rc != 0:
         say("NG", "Kubernetes API", err.splitlines()[-1] if err else "応答がありません", f"docker ps -a で {cluster}- の名前のコンテナーを確かめます")
@@ -218,6 +225,14 @@ def doctor_cluster(say, cluster):
     name = lambda o: f"{o['metadata'].get('namespace', '')}/{o['metadata']['name']}".lstrip("/")
     down = [name(n) for n in nodes if not pod_ready(n)]
     say("NG" if down else "OK", "ノード", "Ready でない：" + "、".join(down) if down else f"{len(nodes)} 台とも Ready")
+    # ノードの中で inotify を一つだけ作ってみる。294 は x86_64、26 は arm64 の inotify_init1 の番号
+    control = next((n["metadata"]["name"] for n in nodes if "node-role.kubernetes.io/control-plane" in n["metadata"]["labels"]), None)
+    number = {"x86_64": 294, "aarch64": 26}.get(os.uname().machine)
+    rc, _, _ = run("docker", "exec", control or f"{cluster}-control-plane", "perl", "-e", f"exit(syscall({number}, 0) < 0 ? 7 : 0)")
+    if number and rc == 7:
+        say("注意", "inotify", "使い切っています", "kubectl logs -f が失敗し、メモリー不足で止まったコンテナーの理由が OOMKilled ではなく Error になります。使わない Pod を減らします")
+    else:
+        say("OK", "inotify", "空きがあります")
     down = [name(p) for p in pods if not pod_ready(p)]
     say("NG" if down else "OK", "Pod", "Ready でない：" + "、".join(down) if down else f"{len(pods)} 個とも Ready か正常に完了",
         "kubectl describe pod で理由を見ます" if down else "")
@@ -272,6 +287,9 @@ def cmd_status(o):
     if not found:
         print("shiosai- で始まるクラスターはありません")
     for c in found:
+        if stopped(c):
+            print(f"{c}：止まっています")
+            continue
         try:
             pods = items(c, "pods")
         except RuntimeError as e:
@@ -290,14 +308,21 @@ def cmd_status(o):
     return 0
 
 
+def pad(text, width):
+    """全角の文字を 2 桁と数えて、右を空白でそろえる"""
+    return text + " " * (width - sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text))
+
+
 def cmd_versions(o):
     found = [one_cluster(o.cluster)] if o.cluster else clusters()
     rows = [("端末", k, v) for k, v in host_versions().items()]
     for c in found:
+        if stopped(c):
+            continue
         rows += [(c, k, v) for k, v in cluster_versions(c).items()]
     for where, name, actual in rows:
         mark = "-" if not actual else "OK" if matches(name, actual) else "違う"
-        print(f"{where:<16}{name:<28}本書 {BOOK.get(name, '指定なし'):<10}いま {actual or 'なし':<14}{mark}")
+        print(f"{pad(where, 11)}{pad(name, 27)}本書 {pad(BOOK.get(name, '指定なし'), 9)} いま {pad(actual or 'なし', 9)} {mark}")
     return 0
 
 
@@ -398,6 +423,9 @@ def main():
         return o.func(o)
     except RuntimeError as e:
         sys.exit(f"失敗しました：{e}")
+    except BrokenPipeError:  # 「| head」などで読む側が先に閉じたとき
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
 
 
 if __name__ == "__main__":

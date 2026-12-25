@@ -1,0 +1,154 @@
+{
+ "steps": {
+  "small": {
+   "command": "./labctl data small",
+   "exit": 0,
+   "at": "2026-12-25T15:34:24+09:00",
+   "pages": [
+    {
+     "text": "small：注文 20,000 件、クリック 200,855 行、合計 47.7MB、0.8 秒\n出力先：~/learn-data-ai-platform/data/out/small\nOK  表の行数\nOK  期間\nOK  売出しの日\nOK  注文が集中する出品者\nOK  order_events：重複を除いた件数と、重複の行数\nOK  order_events：遅れて届いた件数と幅\nOK  clicks：重複を除いた件数と、重複の行数\nOK  clicks：遅れて届いた件数と幅\nOK  30分以内に買われなかったかご\nOK  支払いの記録がない注文\nOK  三つの流通総額と差の内訳\nOK  差の内訳の合計が合う\nOK  壊れた日のファイル\nOK  販売数（sellers.sold_count）\nOK  価格の分布が変わる前と後の平均\nOK  同じ計算：daily_sales と keiri_sales_by_day（91 行）\nOK  同じ計算：seller_daily_sales と shop_revenue（10450 行）\nOK  導ける計算：seller_monthly_sales\nOK  導ける計算：daily_item_sales\nOK  問い1の答えが規約にある\nOK  問い2の答えが規約にある\nOK  問い3の答えが規約にある\nOK  問い4の答え\nOK  問い5の答え\nOK  問い6の答え\nOK  問い7の答え\nOK  問い8の答え\nOK  問い9の答え\nすべて一致しました"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 3 | sed '9c\\（中略）\n10,27d'",
+   "exit": 0,
+   "at": "2026-12-25T15:42:26+09:00",
+   "pages": [
+    {
+     "text": "OK  表の行数\nOK  期間\nOK  売出しの日\nOK  注文が集中する出品者\nOK  order_events：重複を除いた件数と、重複の行数\nOK  order_events：遅れて届いた件数と幅\nOK  clicks：重複を除いた件数と、重複の行数\nOK  clicks：遅れて届いた件数と幅\n（中略）\nOK  問い9の答え\nすべて一致しました"
+    }
+   ]
+  },
+  "medium": {
+   "command": "python3 data/generate.py medium",
+   "exit": 0,
+   "at": "2026-12-25T15:34:35+09:00",
+   "pages": [
+    {
+     "text": "medium：注文 1,000,000 件、クリック 5,024,984 行、合計 1,557.8MB、22.2 秒\n出力先：~/learn-data-ai-platform/data/out/medium"
+    }
+   ]
+  },
+  "share": {
+   "command": "cat data/out/small/orders/*.csv | awk -F, '$4 != \"seller_id\" {n[$4]++; all++}\n  END {for (s in n) printf \"%s %d %.1f%%\\n\", s, n[s], 100*n[s]/all}' | sort -k2 -nr | head -5",
+   "exit": 0,
+   "at": "2026-12-25T15:36:52+09:00",
+   "pages": [
+    {
+     "text": "121 4027 20.1%\n241 1555 7.8%\n321 1014 5.1%\n84 86 0.4%\n306 80 0.4%"
+    }
+   ]
+  },
+  "dup": {
+   "command": "cd data/out/small/order_events; cat *.jsonl | wc -l; grep -oh '\"event_id\":\"[^\"]*\"' *.jsonl | sort -u | wc -l",
+   "exit": 0,
+   "at": "2026-12-25T15:36:37+09:00",
+   "pages": [
+    {
+     "text": "41411\n41200"
+    }
+   ]
+  },
+  "late": {
+   "command": "python3 labs/ch03/late.py",
+   "exit": 0,
+   "at": "2026-12-25T15:36:52+09:00",
+   "pages": [
+    {
+     "text": "イベント 199,877 件\n1 分以上の遅れ 3,871 件（1.9%）\nいちばん長い遅れ 45.0 分"
+    }
+   ]
+  },
+  "missing": {
+   "command": "cd data/out/small; cat orders/*.csv | grep -vc order_id; cat payments/*.csv | grep -vc payment_id",
+   "exit": 0,
+   "at": "2026-12-25T15:36:37+09:00",
+   "pages": [
+    {
+     "text": "20000\n19977"
+    }
+   ]
+  },
+  "broken": {
+   "command": "diff data/out/small/orders/2026-10-14.csv \\\n     data/out/small/broken/orders-2026-10-14.csv",
+   "exit": 1,
+   "at": "2026-12-25T15:40:34+09:00",
+   "pages": [
+    {
+     "text": "9c9\n< 9163,3507,41,121,1,4400,700,440,5540,paid,2026-10-14 06:02:07.162,\n---\n> 9163,3507,41,121,1,-4400,700,440,5540,paid,2026-10-14 06:02:07.162,\n43c43\n< 9197,684,1994,345,1,1260,900,126,2286,paid,2026-10-14 11:26:13.340,\n---\n> 9197,684,1994,,1,1260,900,126,2286,paid,2026-10-14 11:26:13.340,\n85a86\n> 9239,932,15,121,1,1120,700,112,1932,paid,2026-10-14 15:21:41.755,\n109c110\n< 9263,1961,1883,321,1,1650,900,165,2715,paid,2026-10-14 17:57:16.857,\n---\n> 9263,1961,1883,321,1,-1650,900,165,2715,paid,2026-10-14 17:57:16.857,\n143c144\n< 9297,736,1773,97,1,3640,700,364,4704,paid,2026-10-14 20:44:04.823,\n---\n> 9297,736,1773,,1,3640,700,364,4704,paid,2026-10-14 20:44:04.823,\n184a186\n> 9339,3936,1506,241,4,8640,900,864,10404,paid,2026-10-14 22:59:04.421,"
+    }
+   ]
+  },
+  "dup-one": {
+   "command": "grep -h '\"o10514-1\"' data/out/small/order_events/*.jsonl | grep -oE '\"(event_time|arrived_at)\":\"[^\"]*\"'",
+   "exit": 0,
+   "at": "2026-12-25T15:42:26+09:00",
+   "pages": [
+    {
+     "text": "\"event_time\":\"2026-10-20 12:13:11.664\"\n\"arrived_at\":\"2026-10-20 12:13:15.534\"\n\"event_time\":\"2026-10-20 12:13:11.664\"\n\"arrived_at\":\"2026-10-20 12:16:56.079\""
+    }
+   ]
+  },
+  "answers": {
+   "command": "python3 - <<'EOF'\nimport json\na = json.load(open(\"data/out/small/answers.json\"))\nprint(\"偏り\", a[\"hot_sellers\"][0])\nprint(\"重複\", a[\"order_events\"][\"duplicates\"])\nprint(\"遅延\", a[\"clicks\"][\"late\"][\"at_least_1min\"])\nprint(\"欠損\", a[\"missing_payments\"])\nprint(\"誤り\", a[\"broken_day\"][\"rows\"], \"行\")\nEOF",
+   "exit": 0,
+   "at": "2026-12-25T15:40:34+09:00",
+   "pages": [
+    {
+     "text": "偏り {'seller_id': 121, 'orders': 4027, 'share': 0.2014}\n重複 211\n遅延 3871\n欠損 23\n誤り 198 行"
+    }
+   ]
+  },
+  "large": {
+   "command": "python3 data/generate.py large",
+   "exit": 0,
+   "at": "2026-12-25T15:38:59+09:00",
+   "pages": [
+    {
+     "text": "large：注文 10,000,000 件、クリック 50,249,754 行、合計 15,710.9MB、263.8 秒\n出力先：~/learn-data-ai-platform/data/out/large"
+    }
+   ]
+  },
+  "small-head": {
+   "command": "./labctl data small | grep -vE '^OK'",
+   "exit": 0,
+   "at": "2026-12-25T15:40:45+09:00",
+   "pages": [
+    {
+     "text": "small：注文 20,000 件、クリック 200,855 行、合計 47.7MB、0.7 秒\n出力先：~/learn-data-ai-platform/data/out/small\nすべて一致しました"
+    }
+   ]
+  },
+  "look": {
+   "command": "ls data/out/small; head -3 data/out/small/orders/2026-09-01.csv; head -1 data/out/small/clicks/2026-09-01.jsonl",
+   "exit": 0,
+   "at": "2026-12-25T15:40:34+09:00",
+   "pages": [
+    {
+     "text": "answers.json\nbroken\nclicks\ndatasets.json\nlistings.csv\norder_events\norders\npayments\npolicies.json\nsellers.csv\nusers.csv\norder_id,user_id,listing_id,seller_id,quantity,item_amount,shipping_fee,tax,total_amount,status,ordered_at,cancelled_at\n1,2465,649,397,1,5200,900,520,6620,paid,2026-09-01 00:23:58.445,\n2,3199,223,292,1,2600,700,260,3560,paid,2026-09-01 00:46:24.119,\n{\"event_id\":\"c0000000001\",\"type\":\"view\",\"user_id\":null,\"listing_id\":964,\"device\":\"app\",\"event_time\":\"2026-09-01 00:00:46.088\",\"arrived_at\":\"2026-09-01 00:00:46.350\"}"
+    }
+   ]
+  },
+  "medium-full": {
+   "command": "time ./labctl data medium | grep -vE '^OK'",
+   "exit": 0,
+   "at": "2026-12-25T15:41:37+09:00",
+   "pages": [
+    {
+     "text": "medium：注文 1,000,000 件、クリック 5,024,984 行、合計 1,557.8MB、22.5 秒\n出力先：~/learn-data-ai-platform/data/out/medium\nすべて一致しました\n\nreal\t1m43.079s\nuser\t3m55.138s\nsys\t0m12.948s"
+    }
+   ]
+  },
+  "sizes": {
+   "command": "cd data/out && du -sh small medium large && ls -lhS large/orders large/clicks large/order_events | awk '/-11-27/ {print $5, $9}'",
+   "exit": 0,
+   "at": "2026-12-25T15:41:37+09:00",
+   "pages": [
+    {
+     "text": "47M\tsmall\n1.5G\tmedium\n15G\tlarge\n323M 2026-11-27.jsonl\n212M 2026-11-27.jsonl\n30M 2026-11-27.csv"
+    }
+   ]
+  }
+ }
+}
