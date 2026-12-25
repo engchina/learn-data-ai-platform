@@ -1,0 +1,94 @@
+{
+ "steps": {
+  "setup": {
+   "command": "export COMPOSE_FILE=labs/hadoop/compose.yaml COMPOSE_PROFILES=yarn,spark\ndocker exec shiosai-client bash -c '\nhdfs dfs -mkdir -p /spark/events /shiosai/master /shiosai/marts /shiosai/parquet\nhdfs dfs -chmod 1777 /spark/events\nhdfs dfs -chown batch /shiosai/marts /shiosai/parquet\nhdfs dfs -put -f /out/medium/{users,sellers,listings}.csv /shiosai/master/'\ndocker compose up -d spark\ndocker exec shiosai-spark bash -c \\\n  'cd /opt/spark/jars && jar -c -0 -f /tmp/jars.zip . && cat /tmp/jars.zip' |\n  docker exec -i shiosai-client hdfs dfs -put -f - /spark/spark-4.1.4-jars.zip\ndocker exec shiosai-client hdfs dfs -du -h /spark /shiosai",
+   "exit": 0,
+   "at": "2026-12-25T17:52:52+09:00",
+   "pages": [
+    {
+     "text": " Container shiosai-spark Creating \n Container shiosai-spark Created \n Container shiosai-spark Starting \n Container shiosai-spark Started \n0        0        /spark/events\n460.6 M  1.3 G    /spark/spark-4.1.4-jars.zip\n811.9 M  1.6 G    /shiosai/clicks\n0        0        /shiosai/marts\n17.2 M   51.6 M   /shiosai/master\n71.6 M   214.7 M  /shiosai/orders\n0        0        /shiosai/parquet"
+    }
+   ]
+  },
+  "submit": {
+   "command": "docker exec -e HADOOP_USER_NAME=batch shiosai-spark \\\n  spark-submit /labs/ch09/daily_sales.py\nlabs/ch08/queues.py batch",
+   "exit": 0,
+   "at": "2026-12-25T17:53:23+09:00",
+   "pages": [
+    {
+     "text": "WARNING: Using incubator modules: jdk.incubator.vector\n+----------+------------+------+----------+\n|       day|    category|orders|item_sales|\n+----------+------------+------+----------+\n|2026-09-01|        家電|  1159|  36477600|\n|2026-09-01|    スポーツ|  1127|   7755800|\n|2026-09-01|        衣類|  1144|   5380920|\n|2026-09-01|ハンドメイド|  1143|   4273640|\n|2026-09-01|    おもちゃ|  1103|   3209140|\n+----------+------------+------+----------+\nonly showing top 5 rows\n行数 728  売上の合計 6,640,240,730 円\n利用者 batch  キュー root.batch  結果 SUCCEEDED"
+    }
+   ]
+  },
+  "answer": {
+   "command": "grep items_only data/out/medium/answers.json",
+   "exit": 0,
+   "at": "2026-12-25T17:53:23+09:00",
+   "pages": [
+    {
+     "text": "    \"items_only\": 6640240730,"
+    }
+   ]
+  },
+  "plan": {
+   "command": "docker exec -e HADOOP_USER_NAME=batch shiosai-spark \\\n  spark-submit /labs/ch09/plan.py 2>/dev/null |\n  sed -n '/ResultQueryStage/,/Initial Plan/p' | head -n -1 |\n  sed 's/^   //; s/Statistics(sizeInBytes=/(/'",
+   "exit": 0,
+   "at": "2026-12-25T18:02:42+09:00",
+   "pages": [
+    {
+     "text": "ResultQueryStage (15)\n+- * HashAggregate (14)\n   +- AQEShuffleRead (13)\n      +- ShuffleQueryStage (12), (37.0 KiB, rowCount=728)\n         +- Exchange (11)\n            +- * HashAggregate (10)\n               +- * Project (9)\n                  +- * BroadcastHashJoin Inner BuildRight (8)\n                     :- * Project (3)\n                     :  +- * Filter (2)\n                     :     +- Scan csv  (1)\n                     +- BroadcastQueryStage (7), (4.5 MiB, rowCount=6.00E+4)\n                        +- BroadcastExchange (6)\n                           +- * Filter (5)\n                              +- Scan csv  (4)\n+- == Initial Plan ==\n(15) ResultQueryStage\nOutput [4]: [day#27, category#16, orders#28L, item_sales#29L]\nArguments: 2\n\n(16) Filter\nInput [4]: [listing_id#2L, item_amount#5L, status#9, ordered_at#10]\nCondition : ((isnotnull(status#9) AND NOT (status#9 = cancelled)) AND isnotnull(listing_id#2L))\n\n(17) Project\nOutput [3]: [listing_id#2L, item_amount#5L, ordered_at#10]\nInput [4]: [listing_id#2L, item_amount#5L, status#9, ordered_at#10]\n\n(18) Filter\nInput [2]: [listing_id#12L, category#16]\nCondition : isnotnull(listing_id#12L)\n\n(19) BroadcastExchange\nInput [2]: [listing_id#12L, category#16]\nArguments: HashedRelationBroadcastMode(List(input[0, bigint, false]),false), [plan_id=44]\n\n(20) BroadcastHashJoin\nLeft keys [1]: [listing_id#2L]\nRight keys [1]: [listing_id#12L]\nJoin type: Inner\nJoin condition: None\n\n(21) Project\nOutput [3]: [item_amount#5L, category#16, cast(ordered_at#10 as date) AS _groupingexpression#32]\nInput [5]: [listing_id#2L, item_amount#5L, ordered_at#10, listing_id#12L, category#16]\n\n(22) HashAggregate\nInput [3]: [item_amount#5L, category#16, _groupingexpression#32]\nKeys [2]: [_groupingexpression#32, category#16]\nFunctions [2]: [partial_count(1), partial_sum(item_amount#5L)]\nAggregate Attributes [2]: [count#33L, sum#34L]\nResults [4]: [_groupingexpression#32, category#16, count#35L, sum#36L]\n\n(23) Exchange\nInput [4]: [_groupingexpression#32, category#16, count#35L, sum#36L]\nArguments: hashpartitioning(_groupingexpression#32, category#16, 200), ENSURE_REQUIREMENTS, [plan_id=49]\n\n(24) HashAggregate\nInput [4]: [_groupingexpression#32, category#16, count#35L, sum#36L]\nKeys [2]: [_groupingexpression#32, category#16]\nFunctions [2]: [count(1), sum(item_amount#5L)]\nAggregate Attributes [2]: [count(1)#30L, sum(item_amount#5L)#31L]\nResults [4]: [_groupingexpression#32 AS day#27, category#16, count(1)#30L AS orders#28L, sum(item_amount#5L)#31L AS item_sales#29L]\n\n(25) AdaptiveSparkPlan\nOutput [4]: [day#27, category#16, orders#28L, item_sales#29L]\nArguments: isFinalPlan=true"
+    }
+   ]
+  },
+  "threshold": {
+   "command": "docker exec shiosai-client hdfs dfs -stat '%b %n' /shiosai/master/*",
+   "exit": 0,
+   "at": "2026-12-25T18:02:44+09:00",
+   "pages": [
+    {
+     "text": "9500344 listings.csv\n267942 sellers.csv\n8253376 users.csv"
+    }
+   ]
+  },
+  "parquet": {
+   "command": "docker exec -e HADOOP_USER_NAME=batch shiosai-spark \\\n  spark-submit /labs/ch09/to_parquet.py\ndocker exec shiosai-client hdfs dfs -du -h /shiosai/clicks /shiosai/parquet \\\n  | expand",
+   "exit": 0,
+   "at": "2026-12-25T17:57:24+09:00",
+   "pages": [
+    {
+     "text": "WARNING: Using incubator modules: jdk.incubator.vector\n258.3 M  516.7 M  /shiosai/clicks/2026-09.jsonl\n268.8 M  537.5 M  /shiosai/clicks/2026-10.jsonl\n284.8 M  569.5 M  /shiosai/clicks/2026-11.jsonl\n118.1 M  354.2 M  /shiosai/parquet/clicks\n618.2 K  1.8 M    /shiosai/parquet/listings"
+    }
+   ]
+  },
+  "joins": {
+   "command": "docker exec -e HADOOP_USER_NAME=batch shiosai-spark \\\n  spark-submit /labs/ch09/joins.py 2>/dev/null",
+   "exit": 0,
+   "at": "2026-12-25T18:04:02+09:00",
+   "pages": [
+    {
+     "text": "時間の中央値（最小〜最大）  シャッフル   配った表  方法\n    0.45 秒（0.40〜0.53）       0.0 MB    4.5 MiB   BROADCAST(l)\n    1.14 秒（1.02〜1.35）      35.1 MB          -   SHUFFLE_HASH(l)\n    0.94 秒（0.91〜0.98）      35.1 MB          -   MERGE(l)\n三つの結果は 同じ"
+    }
+   ]
+  },
+  "big": {
+   "command": "docker exec -e HADOOP_USER_NAME=batch shiosai-spark \\\n  spark-submit /labs/ch09/joins.py clicks 2>/dev/null",
+   "exit": 0,
+   "at": "2026-12-25T18:00:23+09:00",
+   "pages": [
+    {
+     "text": "1 回目：7.9 秒  配った表 256.5 MiB\n2 回目：4.6 秒  配った表 256.5 MiB\n3 回目：失敗  Not enough memory to build and broadcast the table to all worker nodes"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 9",
+   "exit": 0,
+   "at": "2026-12-25T18:02:02+09:00",
+   "pages": [
+    {
+     "text": "OK  取消しを除く商品の金額の合計：6640240730\nOK  クリックの行数：5024984\nOK  出品の行数：60000"
+    }
+   ]
+  }
+ }
+}

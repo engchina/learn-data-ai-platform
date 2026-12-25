@@ -130,6 +130,7 @@ services:
     ports: ["127.0.0.1:4040:4040", "127.0.0.1:18080:18080"]
     environment:
       TZ: Asia/Tokyo
+      HADOOP_USER_NAME: hadoop   # どの利用者のジョブの記録も読めるように、管理者として動かす
       HADOOP_CONF_DIR: /opt/hadoop/etc/hadoop
       SPARK_CONF_DIR: /labs/hadoop/spark
       PATH: /opt/spark/bin:/opt/java/openjdk/bin:/usr/local/bin:/usr/bin:/bin
