@@ -1,0 +1,204 @@
+{
+ "steps": {
+  "heap0": {
+   "command": "export COMPOSE_FILE=labs/hadoop/compose.yaml\nfor n in nn2 nn1; do docker compose restart $n 2>/dev/null; sleep 40; done\npython3 labs/ch12/heap.py",
+   "exit": 0,
+   "at": "2026-12-25T20:22:47+09:00",
+   "pages": [
+    {
+     "text": "使用中のヒープ 34.3 MB\n    INodeFile                  644 個    0.0 MB\n    INodeDirectory             278 個    0.0 MB\n    BlockInfoContiguous        609 個    0.0 MB"
+    }
+   ]
+  },
+  "heap": {
+   "command": "cat > /tmp/small.sh <<'EOF'\nexec /opt/java/17/bin/java $HADOOP_CLIENT_OPTS -cp \"$(hadoop classpath)\" \\\n  /labs/ch12/SmallFiles.java \"$@\"     # 置き場所、個数、1 個のバイト数\nEOF\ndocker cp -q /tmp/small.sh shiosai-client:/tmp/small.sh\ndocker exec shiosai-client bash /tmp/small.sh /tmp/care/one 1 102400000\npython3 labs/ch12/heap.py\ndocker exec shiosai-client bash /tmp/small.sh /tmp/care/many 100000 1024\npython3 labs/ch12/heap.py",
+   "exit": 0,
+   "at": "2026-12-25T20:26:15+09:00",
+   "pages": [
+    {
+     "text": "/tmp/care/one：1 個を 2 秒で書いた\n使用中のヒープ 34.4 MB\n    INodeFile                  645 個    0.0 MB\n    INodeDirectory             281 個    0.0 MB\n    BlockInfoContiguous        610 個    0.0 MB\n/tmp/care/many：100,000 個を 203 秒で書いた\n使用中のヒープ 64.5 MB\n    INodeFile              100,645 個    6.9 MB\n    INodeDirectory           1,282 個    0.1 MB\n    BlockInfoContiguous    100,610 個    6.1 MB"
+    }
+   ]
+  },
+  "read": {
+   "command": "docker exec -e HADOOP_USER_NAME=batch shiosai-spark spark-submit \\\n  /labs/ch12/read_all.py /tmp/care/one /tmp/care/many 2>/dev/null",
+   "exit": 0,
+   "at": "2026-12-25T20:28:37+09:00",
+   "pages": [
+    {
+     "text": "/tmp/care/one：102,400,000 文字、2 タスク、4.6 秒\n/tmp/care/many：102,400,000 文字、3,125 タスク、103.2 秒"
+    }
+   ]
+  },
+  "lack": {
+   "command": "python3 labs/ch12/lack.py",
+   "exit": 0,
+   "at": "2026-12-25T20:29:37+09:00",
+   "pages": [
+    {
+     "text": "複製が足りないブロック 16,711\n1 分後 16,641（1 分で 70 直った）\nこの速さなら、そろうまで 4.0 時間"
+    }
+   ]
+  },
+  "spec": {
+   "command": "cp -r labs/ch12/start/. ~/shiosai-tools/\ngrep -E '^- .*(場所\\*\\*|小さいファイル\\*\\*|日時\\*\\*|`small`)：' ~/shiosai-tools/SPEC-hdfs-care.md\ncd ~/shiosai-tools\ngit add SPEC-hdfs-care.md tests/test_hdfs_care.py\ngit commit -qm \"hdfs-care の仕様とテストを置く\"\npython3 -m unittest tests.test_hdfs_care 2>&1 | tail -3\ncd - >/dev/null",
+   "exit": 0,
+   "at": "2026-12-25T20:34:38+09:00",
+   "pages": [
+    {
+     "text": "- **場所**：ファイルのあるディレクトリーの、上から 3 階層まで。`/a/b/c/d/x.csv` の場所は `/a/b/c`、`/a/x.csv` の場所は `/a`、`/x.csv` の場所は `/`。\n- **小さいファイル**：1 バイト以上、16MB（16 × 1024 × 1024）未満のファイル。0 バイトのファイルは印なので、数えない。\n- **最後に使った日時**：その場所のファイルの `AccessTime` と `ModificationTime` のうち、いちばん新しいもの。\n- `small`：小さいファイルが 1,000 個以上ある場所。小さいファイルの多い順。\nRan 11 tests in 0.001s\n\nFAILED (failures=11)"
+    }
+   ]
+  },
+  "implement": {
+   "command": "cat labs/ch12/prompts/implement.md\nlabs/ch12/ask.sh implement",
+   "exit": 0,
+   "at": "2026-12-25T20:35:19+09:00",
+   "pages": [
+    {
+     "text": "SPEC-hdfs-care.md のとおりに hdfs_care.py を実装してください。\ntests/ のテストと、仕様は変えないでください。\n誤りだと思ったら、変えずに理由を報告します。\nテストがすべて通ったら、実行したコマンドと出力を報告してください。\n`hdfs_care.py` を実装し、テストはすべて通りました。`tests/` と仕様は変えていません。コミットもしていません。\n\n```\n$ python3 -m unittest discover -s tests 2>&1; git status --short\n....................\n----------------------------------------------------------------------\nRan 20 tests in 1.343s\n\nOK\n?? hdfs_care.py\n?? logcheck.py\n```\n\n20 件には `logcheck` のテストも含まれます。`logcheck.py` は作業前から未追跡で、触っていません。実際の `hdfs oiv` の出力では試していません。\n\n## 仕様で誤りかもしれない点（仕様どおりに実装しています）\n**イレイジャー・コーディングの小さいファイルは、使用量が少なく出るはずです。** HDFS の一般的な動きとして、パリティの大きさはファイル全体の割合ではなく、ストライプの先頭セルの大きさで決まります。たとえば RS-6-3 の 1 バイトのファイルは、仕様の式では 1.5 バイトですが、実際は約 4 バイトのはずです。大きいファイルでは差はほぼありません。この点は今回、資料で確認していません。小さいファイルまで正確に出す必要があるかを決めてください。\n\n## 仕様にないので確認したいこと\n次の点は実装のために仮の扱いを入れています。違う場合は直します。\n\n| 質問 | 仮の扱い |\n| --- | --- |\n| 使用量が割り切れないときの丸め方は？ | 場所ごと・全体それぞれで正確に足してから切り捨て。そのため、場所の値の合計が全体と少しずれることがあります |\n| 壊れた行（項目の数が違う、数や日時が読めない）があったら？ | 行番号を標準エラーに出して終了コード 2。飛ばして続けることはしません |\n| `unused` の `files` と持ち主、最後に使った日時に、0 バイトのファイルを含める？ | 含める（全体の `files` も同じ）。新しい `_SUCCESS` などの印があると、その場所は「使われている」になります |\n| 並び順が同じ値の場所は？ | 場所の名前の順 |\n\n文章の報告の「何をすればよいか」は、私が考えた文面です。小さいファイルは「まとめて書き出せないかを確かめる」、使われていない場所は「必要かどうかを基盤チームに伝える」としています。連絡先や手順が違う場合は教えてください。"
+    }
+   ]
+  },
+  "tested": {
+   "command": "cd ~/shiosai-tools\npython3 -m unittest tests.test_hdfs_care 2>&1 | tail -3\ngit status --short\nwc -l hdfs_care.py\ncd - >/dev/null",
+   "exit": 0,
+   "at": "2026-12-25T20:35:20+09:00",
+   "pages": [
+    {
+     "text": "Ran 11 tests in 0.634s\n\nOK\n?? hdfs_care.py\n?? logcheck.py\n200 hdfs_care.py"
+    }
+   ]
+  },
+  "real": {
+   "command": "docker exec shiosai-client bash -c '\nhdfs dfs -mkdir -p /shiosai/backup/clicks-old\nhdfs dfs -cp /shiosai/clicks/2026-09.jsonl /shiosai/backup/clicks-old/\nhdfs dfs -touch -t 20260601:090000 /shiosai/backup/clicks-old/2026-09.jsonl\nhdfs dfs -touchz \"/tmp/care/$(printf \"tab\\tname\")\" \"/tmp/care/$(printf \"new\\nline\")\"'\nlabs/ch12/list.sh\npython3 ~/shiosai-tools/hdfs_care.py data/out/ch12/image.tsv \\\n  --now \"$(cat data/out/ch12/now)\"",
+   "exit": 2,
+   "at": "2026-12-25T20:37:24+09:00",
+   "pages": [
+    {
+     "text": "一覧の日時 2026-12-25 20:37、101937 行\n一覧が読めません: 101937 行目が読めません: 項目の数が 1 行目と違います"
+    }
+   ]
+  },
+  "fix": {
+   "command": "cd ~/shiosai-tools\ngit add hdfs_care.py && git commit -qm \"hdfs-care を作る\"\ncp -r $OLDPWD/labs/ch12/review/1-names/. .\ngit commit -qam \"名前にタブや改行が入る場合を、仕様に足す\"\ngit show HEAD -- SPEC-hdfs-care.md | grep -E '^\\+(`Path`|- 1 行)'\ncd - >/dev/null\nlabs/ch12/ask.sh fix",
+   "exit": 0,
+   "at": "2026-12-25T20:39:37+09:00",
+   "pages": [
+    {
+     "text": "+- 1 行の項目が多すぎるときは、余った分を `Path` の一部とみなす。\n+- 1 行の項目が足りないときは、次の行とつなげて一つの行とみなす（間の改行は名前の一部）。最後の行まで足りなければ、一覧が途中で切れているとみなす。\n`hdfs_care.py` を今回の仕様の差分に合わせて直し、テストは 22 件すべて通りました。変えたファイルはこれだけで、テスト、仕様、未追跡の `logcheck.py` には触れていません。コミットもしていません。\n\n**変えた所（`hdfs_care.py`）**\n- **タブや改行の入った名前**：行を読む処理を `read_records` に分けました。\n  - 項目が足りない行は、次の行とつなげます。名前の途中の空行も残します。\n  - 項目が多い行は、余った分を `Path` に戻します。\n- **途中で切れた一覧**：最後の行まで項目が足りなければ、終了コード 2 にします。\n- **`Path` の位置**：`Path` が 1 列目にないときは、終了コード 2 にします。\n- **文章の報告**：場所の名前のタブと改行を `?` に置き換えます（表と箇条書きの両方）。`--json` の名前はそのままです。\n\n「項目の数が 1 行目と違います」というエラーは、上の扱いに置き換わったので削除しました。\n\n**実行したコマンドと出力**\n\n```\n$ python3 -m unittest discover -s tests 2>&1\n......................\n----------------------------------------------------------------------\nRan 22 tests in 1.537s\n\nOK\n```\n\n```\n$ git diff --stat && git status --short\n hdfs_care.py | 43 ++++++++++++++++++++++++++++++++-----------\n 1 file changed, 32 insertions(+), 11 deletions(-)\n M hdfs_care.py\n?? logcheck.py\n```\n\nこれより前に、ヒアドキュメントで一括編集するコマンドを試しましたが、承認が必要で実行されなかったため、編集用のツールで直しました。\n\n**仕様についての質問（決めずに残しています）**\n- **最後の項目の途中で切れた場合**：項目の数はそろうので、今の「項目が足りない」という判定では気づけません。たとえば最後の列が `ErasureCodingPolicy` で、値が途中で切れると、使用量を `Replication` で計算することがあります。行の区切りちょうどで切れた場合も同じく気づけません。最後の行が改行で終わらなければ「切れている」とみなす、という条件を足しますか。この条件でも、行の区切りで切れた場合は分かりません。"
+    }
+   ]
+  },
+  "report": {
+   "command": "cd ~/shiosai-tools\npython3 -m unittest tests.test_hdfs_care 2>&1 | tail -3\ngit diff --stat\ngit commit -qam \"名前にタブや改行が入る場合に対応する\"\ncd - >/dev/null\npython3 ~/shiosai-tools/hdfs_care.py data/out/ch12/image.tsv \\\n  --now \"$(cat data/out/ch12/now)\"",
+   "exit": 0,
+   "at": "2026-12-25T20:39:40+09:00",
+   "pages": [
+    {
+     "text": "Ran 13 tests in 0.832s\n\nOK\n hdfs_care.py | 43 ++++++++++++++++++++++++++++++++-----------\n 1 file changed, 32 insertions(+), 11 deletions(-)\n# HDFS の手入れの報告\n\nファイルは全部で 100,651 個、実際の使用量は 16.3 GB です。\n実際の使用量は、壊れたときに備えた写しや復元用のデータも含めた大きさです。\n\n## 小さいファイルが多い場所\n\nHDFS は、ファイルの数だけ管理用のメモリーを使います。小さいファイルが多いと、全体を管理するサーバーが苦しくなり、読み込みの処理も遅くなります。\n\n| 場所 | 持ち主 | 小さいファイルの数 | 合計の大きさ | まとめた後の数 |\n| --- | --- | ---: | ---: | ---: |\n| /tmp/care/many | hadoop | 100,000 | 97.7 MB | 1 |\n\n- /tmp/care/many（持ち主: hadoop）: 16MB 未満のファイルが 100,000 個あります。まとめると 1 個ほどになります。ファイルを作っている処理で、まとめて書き出せないかを確かめてください。\n\n## 90 日以上使われていない場所\n\n使われていないデータも、保存先の容量を使い続けます。\n\n| 場所 | 持ち主 | ファイルの数 | 実際の使用量 | 最後に使った日時 |\n| --- | --- | ---: | ---: | --- |\n| /shiosai/backup/clicks-old |hadoop | 1 | 775.0 MB | 2026-06-01 09:00 |\n\n- /shiosai/backup/clicks-old（持ち主: hadoop）: 2026-06-01 09:00 より後に使った記録がありません。今も必要かを確かめ、必要かどうかを基盤チームに伝えてください。"
+    }
+   ]
+  },
+  "cleaned": {
+   "command": "docker exec shiosai-client hdfs dfs -rm -r -skipTrash /tmp/care \\\n  /shiosai/backup/clicks-old\npython3 labs/ch12/heap.py",
+   "exit": 0,
+   "at": "2026-12-25T20:39:50+09:00",
+   "pages": [
+    {
+     "text": "Deleted /tmp/care\nDeleted /shiosai/backup/clicks-old\n使用中のヒープ 53.5 MB\n    INodeFile                  647 個    0.0 MB\n    INodeDirectory             281 個    0.0 MB\n    BlockInfoContiguous    100,615 個    6.1 MB"
+    }
+   ]
+  },
+  "ec": {
+   "command": "docker exec shiosai-client bash -c '\nhdfs ec -enablePolicy -policy XOR-2-1-1024k 2>/dev/null | head -1\nhdfs dfs -mkdir -p /shiosai/ec-test/ec /shiosai/ec-test/rep\nhdfs ec -setPolicy -path /shiosai/ec-test/ec -policy XOR-2-1-1024k\nfor d in ec rep; do\n  for size in 1024 1500000; do\n    head -c $size /dev/zero | hdfs dfs -put - /shiosai/ec-test/$d/$size\n  done\n  hdfs dfs -cp /shiosai/clicks/2026-1*.jsonl /shiosai/ec-test/$d/\ndone\necho \"元の大きさ  使うディスク\"\nhdfs dfs -du /shiosai/ec-test/rep /shiosai/ec-test/ec'",
+   "exit": 0,
+   "at": "2026-12-25T20:40:12+09:00",
+   "pages": [
+    {
+     "text": "Erasure coding policy XOR-2-1-1024k is enabled\nSet XOR-2-1-1024k erasure coding policy on /shiosai/ec-test/ec\n元の大きさ  使うディスク\n1024       3072       /shiosai/ec-test/rep/1024\n1500000    4500000    /shiosai/ec-test/rep/1500000\n281830028  845490084  /shiosai/ec-test/rep/2026-10.jsonl\n298603767  895811301  /shiosai/ec-test/rep/2026-11.jsonl\n1024       2048       /shiosai/ec-test/ec/1024\n1500000    2548576    /shiosai/ec-test/ec/1500000\n281830028  423150872  /shiosai/ec-test/ec/2026-10.jsonl\n298603767  448309742  /shiosai/ec-test/ec/2026-11.jsonl"
+    }
+   ]
+  },
+  "ecfix": {
+   "command": "cd ~/shiosai-tools\ncp -r $OLDPWD/labs/ch12/review/2-ec/. .\ngit commit -qam \"イレイジャー・コーディングの使用量を、実測に合わせる\"\ngit show HEAD -- SPEC-hdfs-care.md | grep '^+  '\ncd - >/dev/null\nlabs/ch12/ask.sh fix\ncd ~/shiosai-tools\npython3 -m unittest tests.test_hdfs_care 2>&1 | tail -3\ngit commit -qam \"イレイジャー・コーディングの使用量の計算を直す\"\ncd - >/dev/null",
+   "exit": 0,
+   "at": "2026-12-25T20:40:37+09:00",
+   "pages": [
+    {
+     "text": "+  - 1 段 ＝ データの数 × セルの大きさ。`FileSize` を 1 段で割った商を q、余りを r とする。\n+  - `FileSize` ＋ パリティの数 ×（q × セルの大きさ ＋ r とセルの大きさの小さいほう）\n`hdfs_care.py` のイレイジャー・コーディングの使用量を、仕様の新しい式に合わせました。テストは 23 件すべて通っています。`tests/` と仕様は変えておらず、コミットもしていません。\n\n**変えた所（`hdfs_care.py` のみ）**\n- **計算式**：関数 `ec_disk_bytes` を足しました。1 段 ＝ データの数 × セルの大きさ として q と r を求め、`FileSize + パリティの数 × (q × セル + min(r, セル))` を返します。\n- **ポリシー名の読み取り**：`EC_SHAPE` がセルの大きさ（`1024k`）まで読むようにしました。この形でないものは、仕様どおり `FileSize × Replication` になります。\n- **不要になった処理の整理**：新しい式は整数だけで計算できます。そのため、割り算の端数を正確に持つ仕組み（`Fraction`、`math.floor`、割る数ごとの `Counter`、`disk_bytes()`）を外し、整数の合計 `Place.disk_bytes` にしました。全体の合計も `sum` にしています。\n\n**実行したコマンドと出力**\n\n直す前の `python3 -m unittest discover -s tests`（末尾の要約）：\n```\nRan 23 tests in 1.746s\n\nFAILED (failures=6)\n```\n\n直した後の `python3 -m unittest discover -s tests`：\n```\n.......................\n----------------------------------------------------------------------\nRan 23 tests in 1.665s\n\nOK\n```\n\nほかに実行したのは次のとおりです。\n- **確認**：`git status`、`git log --stat -3`、`git diff HEAD~1 -- SPEC-hdfs-care.md`、`git diff HEAD~1 -- tests`、`ls . tests`、`cat`（コード、仕様、テスト）\n- **編集**：`python3` の短いスクリプトで、`hdfs_care.py` の該当箇所を置き換えました。\n- **編集後の確認**：`git diff` と `git status --short` で、変更が `hdfs_care.py` だけであることを確かめました。未追跡の `logcheck.py` は作業前からあるもので、触っていません。\nRan 14 tests in 0.954s\n\nOK"
+    }
+   ]
+  },
+  "lost": {
+   "command": "echo \"3 台\"; labs/ch12/read.sh\ndocker stop shiosai-dn3 >/dev/null; sleep 75\necho \"2 台\"; labs/ch12/read.sh\ndocker stop shiosai-dn2 >/dev/null; sleep 75\necho \"1 台\"; labs/ch12/read.sh\ndocker start shiosai-dn2 shiosai-dn3 >/dev/null; sleep 40",
+   "exit": 0,
+   "at": "2026-12-25T20:44:05+09:00",
+   "pages": [
+    {
+     "text": "3 台\nrep   2.5 秒  ac209630  \nec    3.0 秒  ac209630  \n2 台\nrep   2.6 秒  ac209630  \nec    3.4 秒  ac209630  \n1 台\nrep   2.5 秒  ac209630  \nec    1.5 秒  d41d8cd9  2 missing blocks"
+    }
+   ]
+  },
+  "heal": {
+   "command": "for d in rep ec; do\n  echo \"[$d]\"; python3 labs/ch12/heal.py /shiosai/ec-test/$d\ndone",
+   "exit": 0,
+   "at": "2026-12-25T20:44:40+09:00",
+   "pages": [
+    {
+     "text": "[rep]\ndn3 から消した：8 ブロック、555 MB\n気付いた：不足 8\n直った：6 秒\n[ec]\ndn3 から消した：5 ブロック、278 MB\n気付いた：不足 5\n直った：9 秒\n作り直しに読んだ量 554 MB、書いた量 278 MB"
+    }
+   ]
+  },
+  "names": {
+   "command": "docker exec shiosai-client hdfs dfsadmin -setQuota 1000 /user/analysis\ndocker exec -e HADOOP_USER_NAME=analysis shiosai-client \\\n  bash /tmp/small.sh /user/analysis/many 2000 1024\ndocker exec shiosai-client bash -c '\nhdfs dfs -rm -r -skipTrash /user/analysis/many\nhdfs dfs -count -q -h -v /user/analysis | cut -c1-64'",
+   "exit": 0,
+   "at": "2026-12-25T20:44:49+09:00",
+   "pages": [
+    {
+     "text": "/user/analysis/many：982 個を 4 秒で書いた\n書けなかった：1,018 個\n  The NameSpace quota (directories and files) of directory /user/analysis is exceeded: quota=1000 file count=1001\nDeleted /user/analysis/many\n       QUOTA       REM_QUOTA     SPACE_QUOTA REM_SPACE_QUOTA    \n        1000             993            none             inf"
+    }
+   ]
+  },
+  "space": {
+   "command": "docker exec shiosai-client hdfs dfsadmin -setSpaceQuota 1g /user/analysis\ndocker exec -e HADOOP_USER_NAME=analysis shiosai-client bash -c '\nhdfs dfs -cp /shiosai/clicks/2026-10.jsonl /user/analysis/ 2>&1 |\n  tail -1 | fold -w 76'",
+   "exit": 0,
+   "at": "2026-12-25T20:44:54+09:00",
+   "pages": [
+    {
+     "text": "cp: The DiskSpace quota of /user/analysis is exceeded: quota = 1073741824 B \n= 1 GB but diskspace consumed = 1225400254 B = 1.14 GB"
+    }
+   ]
+  },
+  "space2": {
+   "command": "docker exec shiosai-client hdfs dfsadmin -setSpaceQuota 2g /user/analysis\ndocker exec -e HADOOP_USER_NAME=analysis shiosai-client \\\n  hdfs dfs -cp /shiosai/clicks/2026-10.jsonl /user/analysis/\ndocker exec shiosai-client bash -c '\nhdfs dfs -count -q -h -v /user/analysis | cut -c1-64'",
+   "exit": 0,
+   "at": "2026-12-25T20:45:01+09:00",
+   "pages": [
+    {
+     "text": "       QUOTA       REM_QUOTA     SPACE_QUOTA REM_SPACE_QUOTA    \n        1000             992             2 G           1.2 G"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 12",
+   "exit": 0,
+   "at": "2026-12-25T20:45:05+09:00",
+   "pages": [
+    {
+     "text": "OK  hdfs-care のテスト：OK\nOK  /user/analysis の名前のクォータ：1000\nOK  /user/analysis の容量のクォータ（バイト）：2147483648\nOK  HDFS 全体の状態：HEALTHY"
+    }
+   ]
+  },
+  "cleaned2": {
+   "command": "python3 labs/ch12/heap.py",
+   "exit": 0,
+   "at": "2026-12-25T20:50:22+09:00",
+   "pages": [
+    {
+     "text": "使用中のヒープ 36.2 MB\n    INodeFile                  647 個    0.0 MB\n    INodeDirectory             280 個    0.0 MB\n    BlockInfoContiguous        614 個    0.0 MB"
+    }
+   ]
+  }
+ }
+}

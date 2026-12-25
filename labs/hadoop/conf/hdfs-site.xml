@@ -25,6 +25,9 @@
   <property><name>dfs.ha.automatic-failover.enabled</name><value>true</value></property>
   <property><name>dfs.ha.fencing.methods</name><value>shell(/labs/hadoop/fence.sh)</value></property>
 
+  <!-- 第12章：ファイルの一覧（fsimage）を、standby が 5 分ごとに作り直す（既定は 1 時間ごと） -->
+  <property><name>dfs.namenode.checkpoint.period</name><value>300</value></property>
+
   <!-- 第11章：退役させる DataNode の名前を書くファイル（ふだんは空） -->
   <property><name>dfs.hosts.exclude</name><value>/labs/hadoop/exclude</value></property>
   <!-- 第11章：ディスクのうち、HDFS に使わせない割合（%）。環境変数 RESERVED_PCT で変える -->

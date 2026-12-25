@@ -61,6 +61,18 @@ def chapter_files():
     return [p for _, d in PARTS for p in sorted((ROOT / "course" / d).glob("ch*.md"))]
 
 
+def sections_of(path):
+    """章を、## の見出しで分ける。コードの枠の中の「## 」は、見出しではない。"""
+    parts, fenced = [[]], False
+    for line in clean(path.read_text(encoding="utf-8")).strip().split("\n"):
+        if line.startswith("```"):
+            fenced = not fenced
+        if line.startswith("## ") and not fenced:
+            parts.append([])
+        parts[-1].append(line)
+    return ["\n".join(part) for part in parts]
+
+
 def clean(text):
     """PDF 用に原稿を整える: 章題とナビを外し、相対リンクを文字にする。図注は原稿に書いてある。"""
     text = text.split("\n", 1)[1]
@@ -107,7 +119,7 @@ def manuscript():
             k = part_of[n-1]
             sheets.append(f'<section class="sheet part"><div class="eyebrow">第 {k + 1} 部</div>'
                           f'<h1>{PARTS[k][0]}</h1><p>{PART_NOTES[k]}</p></section>')
-        sections = re.split(r"\n(?=## )", clean(path.read_text(encoding="utf-8")).strip())
+        sections = sections_of(path)
         header = f"第 {n} 章　{titles[n-1]}"
         first = (f'<div class="eyebrow">第 {part_of[n-1] + 1} 部　{PARTS[part_of[n-1]][0]}　／　第 {n} 章</div>'
                  f'<h1>{titles[n-1]}</h1>')
@@ -116,7 +128,7 @@ def manuscript():
             sheets.append(sheet(body, header, str(n), anchor=f"ch{n}" if j == 0 else ""))
     for path in appendices:
         key, title = path.stem[0].upper(), title_of(path)
-        for j, section in enumerate(re.split(r"\n(?=## )", clean(path.read_text(encoding="utf-8")).strip())):
+        for j, section in enumerate(sections_of(path)):
             body = (f'<div class="eyebrow">付録 {key}</div><h1>{title}</h1>' if j == 0 else "") + render(section)
             sheets.append(sheet(body, f"付録 {key}　{title}", f"app{key}", anchor=f"app{key}" if j == 0 else ""))
     return "".join(sheets)
