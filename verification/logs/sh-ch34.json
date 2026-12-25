@@ -1,0 +1,114 @@
+{
+ "steps": {
+  "board": {
+   "command": "python3 labs/monitoring/board.py\nkubectl apply -k labs/monitoring | grep -v unchanged\nkubectl -n monitoring rollout status deploy/grafana | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T04:58:09+09:00",
+   "pages": [
+    {
+     "text": "dashboards/airflow.json：問い 4、パネル 13\ndashboards/kafka.json：問い 3、パネル 8\ndashboards/platform.json：問い 4、パネル 16\ndeployment.apps/grafana configured\ndeployment \"grafana\" successfully rolled out"
+    }
+   ]
+  },
+  "make": {
+   "command": "sed -n '/^with DAG/,/^    work()/p' labs/ch34/make.py\npython3 labs/ch34/make.py 40\ncount=\"SELECT count(*) FROM dag WHERE dag_id LIKE 'many%'\"\nbegan=$(date +%s)\nuntil [ \"$(labs/airflow/db.sh \"$count\" -At)\" = 40 ]; do sleep 1; done\necho \"40 個が DB に入るまで：$(($(date +%s) - began)) 秒\"\nlabs/airflow/db.sh \"\nSELECT round(max(last_parse_duration)::numeric, 2) AS longest_file,\n  round(extract(epoch FROM max(last_parsed_time)\n    - min(last_parsed_time)), 1) AS first_to_last\nFROM dag WHERE dag_id LIKE 'many%'\"",
+   "exit": 0,
+   "at": "2026-12-26T06:17:04+09:00",
+   "pages": [
+    {
+     "text": "with DAG(\"many_{n:03}\", schedule=\"*/3 * * * *\", catchup=False,\n         start_date=datetime(2026, 1, 1), tags=[\"第34章\"]):\n    @task\n    def work():\n        print(\"終わり\")\n\n    work()\n載せました：40 個のファイル\n40 個が DB に入るまで：103 秒\n longest_file | first_to_last \n--------------+---------------\n         0.15 |           3.9"
+    }
+   ]
+  },
+  "base": {
+   "command": "python3 labs/ch34/measure.py --compare base",
+   "exit": 0,
+   "at": "2026-12-26T06:17:04+09:00",
+   "pages": [
+    {
+     "text": "設定  作る  順番  頼む  動く  始まる  合計  最後\nbase  1.0   40.9  0.3   1.0   3.8     47.1  89.1"
+    }
+   ]
+  },
+  "slow": {
+   "command": "python3 labs/ch34/measure.py --compare base slow",
+   "exit": 0,
+   "at": "2026-12-26T06:19:05+09:00",
+   "pages": [
+    {
+     "text": "設定  作る  順番  頼む  動く  始まる  合計  最後\nbase  1.0   40.9  0.3   1.0   3.8     47.1  89.1\nslow  1.6   51.2  0.2   1.0   3.8     58.4  109.0"
+    }
+   ]
+  },
+  "occupy": {
+   "command": "labs/airflow/db.sh \"\nWITH t AS (\n  SELECT run_after, extract(epoch FROM t.end_date - t.start_date) AS run,\n    extract(epoch FROM t.end_date - t.queued_dttm) AS slot\n  FROM task_instance t JOIN dag_run r USING (dag_id, run_id)\n  WHERE dag_id LIKE 'many%' AND r.state = 'success')\nSELECT to_char(run_after, 'HH24:MI') AS tick, count(*) AS tasks,\n  round(percentile_cont(0.5) WITHIN GROUP (ORDER BY run)::numeric, 1)\n    AS start_to_end,\n  round(percentile_cont(0.5) WITHIN GROUP (ORDER BY slot)::numeric, 1)\n    AS queue_to_end\nFROM t GROUP BY run_after HAVING count(*) = 40\nORDER BY run_after LIMIT 8\"",
+   "exit": 0,
+   "at": "2026-12-26T05:27:01+09:00",
+   "pages": [
+    {
+     "text": " tick  | tasks | start_to_end | queue_to_end \n-------+-------+--------------+--------------\n 05:00 |    40 |          0.9 |          5.5\n 05:03 |    40 |          1.0 |          5.8\n 05:06 |    40 |          0.9 |          5.3\n 05:09 |    40 |          0.9 |          5.3\n 05:12 |    40 |          2.9 |          7.2\n 05:15 |    40 |          2.9 |          7.3\n 05:18 |    40 |          2.8 |          7.3\n 05:21 |    40 |          2.9 |          7.6"
+    }
+   ]
+  },
+  "compare": {
+   "command": "python3 labs/ch34/measure.py --compare base create40 batch4 parallel6",
+   "exit": 0,
+   "at": "2026-12-26T06:19:05+09:00",
+   "pages": [
+    {
+     "text": "設定       作る  順番  頼む  動く  始まる  合計  最後\nbase       1.0   40.9  0.3   1.0   3.8     47.1  89.1\ncreate40   0.6   43.1  0.4   0.0   3.8     49.0  95.3\nbatch4     1.6   40.5  0.1   1.0   3.7     47.2  87.2\nparallel6  1.2   27.8  0.1   1.0   3.7     35.1  65.8"
+    }
+   ]
+  },
+  "one": {
+   "command": "python3 labs/ch34/stop.py one",
+   "exit": 0,
+   "at": "2026-12-26T06:01:51+09:00",
+   "pages": [
+    {
+     "text": "                  空白  最後の一つ  成功  実行     Pod が二つ  やり直し\n止めない（base）  8.6   89.1        -     -        -           -\none               18.9  106.8       120   120/120  0           0\n空白の 3 回：18.9、20.3、18.8"
+    }
+   ]
+  },
+  "two": {
+   "command": "labs/ch34/set.sh AIRFLOW__CORE__PARALLELISM=2\nkubectl -n airflow scale deploy/airflow-scheduler --replicas=2\nkubectl -n airflow rollout status deploy/airflow-scheduler | tail -1\nlabs/airflow/db.sh \"\nSELECT id, state, now() - latest_heartbeat < interval '30 s' AS alive\nFROM job WHERE job_type = 'SchedulerJob' ORDER BY id DESC LIMIT 2\"\npython3 labs/ch34/stop.py two",
+   "exit": 0,
+   "at": "2026-12-26T06:10:45+09:00",
+   "pages": [
+    {
+     "text": "deployment \"airflow-scheduler\" successfully rolled out\ndeployment.apps/airflow-scheduler scaled\ndeployment \"airflow-scheduler\" successfully rolled out\n id |  state  | alive \n----+---------+-------\n 13 | running | t\n 12 | running | t\n\n                  空白  最後の一つ  成功  実行     Pod が二つ  やり直し\n止めない（base）  8.6   89.1        -     -        -           -\ntwo               9.6   102.6       120   120/120  0           0\n空白の 3 回：10.9、9.6、9.0"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 34",
+   "exit": 0,
+   "at": "2026-12-26T06:19:05+09:00",
+   "pages": [
+    {
+     "text": "OK  最後の一つがいちばん早い設定：parallel6\nOK  1 台で止めたときの成功、実行、二つの Pod：120 120 0\nOK  2 台で止めたときの成功、実行、二つの Pod：120 120 0\nOK  Grafana の画面：1"
+    }
+   ]
+  },
+  "clean": {
+   "command": "kubectl -n airflow scale deploy/airflow-scheduler --replicas=1\nlabs/ch34/set.sh AIRFLOW__CORE__PARALLELISM-\npython3 labs/ch34/make.py 0\nkubectl -n airflow get deploy airflow-scheduler \\\n  -o jsonpath='{.spec.replicas}{\" 台、上書きした設定：\"}' && \\\nkubectl -n airflow set env deploy/airflow-scheduler --list |\n  grep -c -E 'PARALLELISM|PER_LOOP|BATCH_SIZE'\nlabs/airflow/db.sh \"SELECT count(*) AS many_runs FROM dag_run\nWHERE dag_id LIKE 'many%'\"",
+   "exit": 0,
+   "at": "2026-12-26T06:19:09+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/airflow-scheduler scaled\ndeployment \"airflow-scheduler\" successfully rolled out\n消しました：40 個の DAG と、その実行の記録\n1 台、上書きした設定：0\n many_runs \n-----------\n         0"
+    }
+   ]
+  },
+  "slowfile": {
+   "command": "python3 labs/ch34/make.py 40 --slow 2\nsleep 120\nlabs/airflow/db.sh \"\nSELECT round(max(last_parse_duration)::numeric, 2) AS longest_file,\n  round(extract(epoch FROM max(last_parsed_time)\n    - min(last_parsed_time)), 1) AS first_to_last\nFROM dag WHERE dag_id LIKE 'many%'\"",
+   "exit": 0,
+   "at": "2026-12-26T06:19:05+09:00",
+   "pages": [
+    {
+     "text": "載せました：40 個のファイル\n longest_file | first_to_last \n--------------+---------------\n         2.12 |          43.7"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "ch32/02_airflow-home.png": {"boxes": [
+   {"box": [94, 288, 670, 330], "badge": "right"},
+   {"box": [100, 480, 1106, 826], "badge": "right"}],
+   "crop": [0, 0, 1568, 1000]},
+ "ch32/03_grid.png": {"boxes": [
+   {"box": [314, 198, 361, 360], "badge": "right"},
+   {"box": [90, 319, 306, 360], "badge": "bottom"}],
+   "crop": [0, 0, 1568, 820]}
+}

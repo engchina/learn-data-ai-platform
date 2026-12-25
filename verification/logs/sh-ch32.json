@@ -1,0 +1,104 @@
+{
+ "steps": {
+  "dag": {
+   "command": "sed -n '/^@dag/,$p' labs/airflow/dags/first_pods.py",
+   "exit": 0,
+   "at": "2026-12-26T04:16:08+09:00",
+   "pages": [
+    {
+     "text": "@dag(schedule=None, tags=[\"第32章\"])\ndef first_pods():\n    @task\n    def where(number):\n        pod = os.environ[\"HOSTNAME\"]\n        print(f\"{number} 番のタスクは、Pod {pod} で動いています\")\n        time.sleep(20)\n        return pod\n\n    @task\n    def summary(pods):\n        pods = list(pods)\n        print(f\"{len(pods)} 個のタスクが、\"\n              f\"{len(set(pods))} 個の Pod で動きました\")\n\n    summary(where.expand(number=[1, 2, 3]))\n\n\nfirst_pods()"
+    }
+   ]
+  },
+  "run": {
+   "command": "labs/airflow/deploy.sh\naf=labs/airflow/af.sh\n$af dags unpause first_pods >/dev/null\n$af dags trigger first_pods >/dev/null\nsleep 20\nkubectl -n airflow get pods -l component=worker \\\n  -o custom-columns=POD:.metadata.name,STATUS:.status.phase\nlabs/airflow/wait.sh first_pods",
+   "exit": 0,
+   "at": "2026-12-26T04:16:55+09:00",
+   "pages": [
+    {
+     "text": "configmap/airflow-dags\nconfigmap/airflow-jobs\n載せました\nPOD                         STATUS\nfirst-pods-where-dcw7wzx0   Running\nfirst-pods-where-fxgr2e0i   Running\nfirst-pods-where-wwdp3ym2   Running\nsuccess：1"
+    }
+   ]
+  },
+  "log": {
+   "command": "sleep 5\nkubectl -n airflow get pods -l component=worker 2>&1\npython3 labs/airflow/api.py log first_pods where\npython3 labs/airflow/api.py log first_pods summary",
+   "exit": 0,
+   "at": "2026-12-26T04:17:02+09:00",
+   "pages": [
+    {
+     "text": "No resources found in airflow namespace.\n1 番のタスクは、Pod first-pods-where-wwdp3ym2 で動いています\n2 番のタスクは、Pod first-pods-where-fxgr2e0i で動いています\n3 番のタスクは、Pod first-pods-where-dcw7wzx0 で動いています\n3 個のタスクが、3 個の Pod で動きました"
+    }
+   ]
+  },
+  "times": {
+   "command": "labs/airflow/db.sh \"\nSELECT task_id, region_index AS no,\n  to_char(scheduled_dttm, 'HH24:MI:SS') AS scheduled,\n  to_char(queued_dttm, 'HH24:MI:SS') AS queued,\n  to_char(start_date, 'HH24:MI:SS') AS started,\n  to_char(end_date, 'HH24:MI:SS') AS ended\nFROM task_instance WHERE (dag_id, run_id) = (\n  SELECT dag_id, run_id FROM dag_run\n  WHERE dag_id = 'first_pods' ORDER BY id DESC LIMIT 1)\nORDER BY scheduled_dttm, region_index\"",
+   "exit": 0,
+   "at": "2026-12-26T04:17:02+09:00",
+   "pages": [
+    {
+     "text": " task_id | no | scheduled |  queued  | started  |  ended   \n---------+----+-----------+----------+----------+----------\n where   |  0 | 04:16:20  | 04:16:20 | 04:16:24 | 04:16:49\n where   |  1 | 04:16:20  | 04:16:20 | 04:16:24 | 04:16:49\n where   |  2 | 04:16:20  | 04:16:20 | 04:16:25 | 04:16:49\n summary | -1 | 04:16:49  | 04:16:49 | 04:16:53 | 04:16:54"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 32",
+   "exit": 0,
+   "at": "2026-12-26T04:17:06+09:00",
+   "pages": [
+    {
+     "text": "OK  Airflow の版：3.4.1\nOK  動いている部品：5\nOK  Pod を作れる部品：scheduler\nOK  first_pods の最後の実行：success\nOK  RustFS に残ったログ：3 個のタスクが、3 個の Pod で動きました"
+    }
+   ]
+  },
+  "image": {
+   "command": "sed -n '1,6p' labs/airflow/Dockerfile\nlabs/airflow/image.sh\ndocker images shiosai-airflow --format '{{.Repository}}:{{.Tag}} {{.Size}}'",
+   "exit": 0,
+   "at": "2026-12-26T04:15:24+09:00",
+   "pages": [
+    {
+     "text": "# Airflow 3.4.1。小さい公式のイメージに、本書で使う部品だけを足す\nFROM apache/airflow:slim-3.4.1-python3.12 AS base\nARG URL=https://raw.githubusercontent.com/apache/airflow\nRUN pip install --no-cache-dir \\\n  \"apache-airflow[amazon,cncf-kubernetes,fab,postgres,statsd]==3.4.1\" \\\n  --constraint $URL/constraints-3.4.1/constraints-3.12.txt\nイメージを配ったノード：4\nshiosai-airflow:3.4.1 1.27GB\nshiosai-airflow:test 1.27GB"
+    }
+   ]
+  },
+  "secrets": {
+   "command": "kubectl create namespace airflow\nuv run -q --python 3.12 --with botocore \\\n  labs/lakehouse/storage.py shiosai-airflow airflow\nlabs/airflow/secrets.sh",
+   "exit": 0,
+   "at": "2026-12-26T04:15:27+09:00",
+   "pages": [
+    {
+     "text": "namespace/airflow created\nバケット shiosai-airflow：あります\n利用者 airflow：shiosai-airflow だけを使えます。キーは Secret の rustfs-airflow\nsecret/airflow-db created\nsecret/airflow-keys created\nsecret/airflow-admin created\nsecret/airflow-logs created"
+    }
+   ]
+  },
+  "prepare": {
+   "command": "sed -n '/^rules/,/^---/p' labs/airflow/rbac.yaml\ntail -2 labs/airflow/rbac.yaml\nkubectl -n airflow apply -f labs/airflow/postgres.yaml \\\n  -f labs/airflow/rbac.yaml\nlabs/airflow/deploy.sh --only\nkubectl -n airflow rollout status sts/airflow-db --timeout=5m | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T04:15:32+09:00",
+   "pages": [
+    {
+     "text": "rules:\n  - apiGroups: [\"\"]\n    resources: [pods]\n    verbs: [get, list, watch, create, patch, delete]\n---\nsubjects:\n  - {kind: ServiceAccount, name: airflow-scheduler, namespace: airflow}\nservice/airflow-db created\nstatefulset.apps/airflow-db created\nrole.rbac.authorization.k8s.io/airflow-pod-launcher created\nrolebinding.rbac.authorization.k8s.io/airflow-pod-launcher created\nconfigmap/airflow-dags\nconfigmap/airflow-jobs\npartitioned roll out complete: 1 new pods have been updated..."
+    }
+   ]
+  },
+  "values": {
+   "command": "sed -n '/^airflowVersion/,/^allowPod/p' labs/airflow/values.yaml |\n  grep -v '^$' | sed 's/  *#/  #/'\nsed -n '/^workers/,/^triggerer/p' labs/airflow/values.yaml |\n  grep -A4 'env:' | cut -c5-",
+   "exit": 0,
+   "at": "2026-12-26T04:15:32+09:00",
+   "pages": [
+    {
+     "text": "airflowVersion: 3.4.1  # チャートの既定は 3.2.2\ndefaultAirflowRepository: shiosai-airflow\ndefaultAirflowTag: 3.4.1\nexecutor: KubernetesExecutor  # タスク一つを、Pod 一つで動かす\n# DB と鍵は、labs/airflow/secrets.sh が作った Secret から読む\npostgresql: {enabled: false}  # 同梱の PostgreSQL は、本番向きではない\ndata: {metadataSecretName: airflow-db}\nfernetKeySecretName: airflow-keys\napiSecretKeySecretName: airflow-keys\njwtSecretName: airflow-keys\n# Pod を作る権限は、rbac.yaml でスケジューラーだけに渡す\nallowPodLaunching: false\nenv:\n  # チャートは、DB の接続先をタスクの Pod にも渡す。Airflow 3 のタスクは\n  # API サーバーとだけ話すので、使えない値で上書きする\n  - {name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN, value: \"sqlite:////no-db\"}\n  - {name: AIRFLOW_CONN_AIRFLOW_DB, value: \"sqlite:////no-db\"}"
+    }
+   ]
+  },
+  "install": {
+   "command": "helm repo add apache-airflow https://airflow.apache.org --force-update\nhelm install airflow apache-airflow/airflow --version 1.22.0 \\\n  -n airflow -f labs/airflow/values.yaml --timeout 10m | grep STATUS\nfor d in scheduler api-server dag-processor triggerer statsd; do\n  kubectl -n airflow rollout status deploy/airflow-$d --timeout=5m |\n    tail -1\ndone\npython3 labs/ch32/who.py",
+   "exit": 0,
+   "at": "2026-12-26T04:16:08+09:00",
+   "pages": [
+    {
+     "text": "\"apache-airflow\" has been added to your repositories\nSTATUS: deployed\ndeployment \"airflow-scheduler\" successfully rolled out\ndeployment \"airflow-api-server\" successfully rolled out\ndeployment \"airflow-dag-processor\" successfully rolled out\ndeployment \"airflow-triggerer\" successfully rolled out\ndeployment \"airflow-statsd\" successfully rolled out\n部品           DB    DAG のファイル  Pod を作る  メモリー（MiB）\napi-server     あり  -               -           327\nscheduler      あり  -               あり        394\ndag-processor  あり  あり            -           273\ntriggerer      あり  -               -           305\nタスクの Pod   -     あり            -           -\n合計 1,299 MiB"
+    }
+   ]
+  }
+ }
+}

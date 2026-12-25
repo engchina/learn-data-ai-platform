@@ -1,0 +1,10 @@
+{
+ "ch33/01_dag-graph.png": {"boxes": [
+   {"box": [96, 93, 173, 130], "badge": "right"},
+   {"box": [265, 284, 760, 370], "badge": "right"}],
+   "crop": [0, 0, 1568, 640]},
+ "ch33/02_assets.png": {"boxes": [
+   {"box": [166, 288, 921, 375], "badge": "bottom"},
+   {"box": [1138, 402, 1525, 900], "badge": "left"}],
+   "crop": [0, 0, 1568, 920]}
+}

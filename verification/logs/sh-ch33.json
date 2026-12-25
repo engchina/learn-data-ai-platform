@@ -1,0 +1,174 @@
+{
+ "steps": {
+  "job": {
+   "command": "sed -n '/^orders =/,/overwrite/p' labs/airflow/jobs/daily_gmv.py",
+   "exit": 0,
+   "at": "2026-12-26T04:17:06+09:00",
+   "pages": [
+    {
+     "text": "orders = (spark.table(\"shiosai.market.orders\")\n          .where((col(\"day\") == lit(day).cast(\"date\"))\n                 & (col(\"status\") != \"cancelled\")))\nsource = orders.agg(count(\"*\"), total(\"total_amount\")).first()\nif source[0] == 0:                     # 空の日で上書きしない\n    sys.exit(f\"{day} の注文がありません\")\nrows = (orders.join(spark.table(\"shiosai.market.listings\"), \"listing_id\")\n        .groupBy(\"day\", \"category\")\n        .agg(count(\"*\").alias(\"orders\"),\n             total(\"total_amount\").alias(\"gmv\")))\n# この日の区分だけを、一度に入れ替える。何度動かしても、同じ結果になる\n(rows.coalesce(1).writeTo(TABLE)\n .overwrite(col(\"day\") == lit(day).cast(\"date\")))"
+    }
+   ]
+  },
+  "access": {
+   "command": "kubectl -n lakehouse apply -f labs/airflow/spark-access.yaml\nfor a in worker-kubernetes triggerer scheduler; do\n  for what in \"create pods\" \"get pods/log\" \"delete pods\" \"get secrets\"; do\n    echo \"$a：$what：$(kubectl -n lakehouse auth can-i $what \\\n      --as=system:serviceaccount:airflow:airflow-$a 2>/dev/null)\"\n  done\ndone | grep -v '：no$'",
+   "exit": 0,
+   "at": "2026-12-26T04:17:08+09:00",
+   "pages": [
+    {
+     "text": "role.rbac.authorization.k8s.io/airflow-spark-submit created\nrolebinding.rbac.authorization.k8s.io/airflow-spark-submit created\nrole.rbac.authorization.k8s.io/airflow-spark-watch created\nrolebinding.rbac.authorization.k8s.io/airflow-spark-watch created\nworker-kubernetes：create pods：yes\nworker-kubernetes：get pods/log：yes\nworker-kubernetes：delete pods：yes\ntriggerer：get pods/log：yes\ntriggerer：delete pods：yes"
+    }
+   ]
+  },
+  "dag": {
+   "command": "sed -n '/^GMV/,/^    check(agg/p' labs/airflow/dags/daily_gmv.py",
+   "exit": 0,
+   "at": "2026-12-26T04:17:08+09:00",
+   "pages": [
+    {
+     "text": "GMV = Asset(name=\"mart.daily_gmv\", uri=\"iceberg://shiosai/mart/daily_gmv\")\n\nwith DAG(\n    \"daily_gmv\",\n    # 毎朝 4 時に、前の日の分を動かす\n    schedule=CronPartitionTimetable(\n        \"0 4 * * *\", timezone=\"Asia/Tokyo\",\n        run_offset=-1, key_format=\"%Y-%m-%d\"),\n    start_date=datetime(2026, 9, 1),\n    end_date=datetime(2026, 12, 2),      # 本書の注文は 11 月 30 日まで\n    catchup=False,\n    max_active_runs=3,\n    default_args={\"retries\": 2, \"retry_delay\": timedelta(minutes=1)},\n    tags=[\"第33章\"],\n):\n    aggregate = SparkJobOperator(\n        task_id=\"aggregate\", program=\"daily_gmv.py\",\n        arguments=[\"{{ dag_run.partition_key }}\"],\n        execution_timeout=timedelta(minutes=30))\n\n    @task(outlets=[GMV])\n    def check(made):\n        \"\"\"元の注文と、件数と合計が同じときだけ、公開する\"\"\"\n        print(f\"{made['day']}：{made['orders']:,} 件、{made['gmv']:,} 円\")\n        if (made[\"orders\"], made[\"gmv\"]) != (\n                made[\"source_orders\"], made[\"source_gmv\"]):\n            raise ValueError(f\"元の注文と合いません：{made}\")\n\n    check(aggregate.output)"
+    }
+   ]
+  },
+  "first": {
+   "command": "labs/airflow/deploy.sh\nlabs/airflow/af.sh dags unpause daily_gmv >/dev/null\npython3 labs/airflow/api.py run daily_gmv 2026-11-30 | cut -c1-20\nlabs/airflow/wait.sh daily_gmv\npython3 labs/airflow/api.py log daily_gmv aggregate | head -1\npython3 labs/airflow/api.py log daily_gmv check",
+   "exit": 0,
+   "at": "2026-12-26T04:18:15+09:00",
+   "pages": [
+    {
+     "text": "configmap/airflow-dags\nconfigmap/airflow-jobs\n載せました\n始めました：manual__2026-1\nsuccess：1\nドライバー daily-gmv-eefeff2ea7 を出しました\n2026-11-30：9,275 件、81,442,661 円"
+    }
+   ]
+  },
+  "twice": {
+   "command": "python3 labs/airflow/api.py run daily_gmv 2026-11-30 | cut -c1-20\nlabs/airflow/wait.sh daily_gmv\nlabs/lakehouse/sql.sh \"SELECT operation,\n  summary['added-records'] AS added, summary['deleted-records'] AS deleted,\n  summary['total-records'] AS total\nFROM mart.daily_gmv.snapshots ORDER BY committed_at\"",
+   "exit": 0,
+   "at": "2026-12-26T04:19:31+09:00",
+   "pages": [
+    {
+     "text": "始めました：manual__2026-1\nsuccess：2\noperation  added  deleted  total\noverwrite  8      NULL     8\noverwrite  8      8        8"
+    }
+   ]
+  },
+  "code": {
+   "command": "file=labs/airflow/plugins/shiosai_spark.py\nsed -n '/^    def execute/,/method_name/p' $file\nsed -n '/^class SparkDriverTrigger/,/^    async def _phase/p' $file |\n  sed '$d'",
+   "exit": 0,
+   "at": "2026-12-26T06:15:19+09:00",
+   "pages": [
+    {
+     "text": "    def execute(self, context):\n        name = self.pod_name(context[\"ti\"])\n        self.submit(name)\n        if self.deferrable:              # ここで、タスクの Pod は終わる\n            self.defer(trigger=SparkDriverTrigger(name, self.poll),\n                       method_name=\"finish\")\nclass SparkDriverTrigger(BaseTrigger):\n    \"\"\"ドライバーの Pod が終わるまで、トリガラーの中で待つ\"\"\"\n\n    def __init__(self, pod, poll=5):\n        super().__init__()\n        self.pod, self.poll = pod, poll\n\n    def serialize(self):\n        \"\"\"DB に残す形。別のトリガラーでも、ここから作り直せる\"\"\"\n        return (\"shiosai_spark.SparkDriverTrigger\",\n                {\"pod\": self.pod, \"poll\": self.poll})\n\n    async def run(self):\n        async with CoreApi() as core:\n            while (phase := await self._phase(core)) not in DONE:\n                await asyncio.sleep(self.poll)   # 間に、ほかが動く\n        yield TriggerEvent({\"pod\": self.pod, \"phase\": phase})\n\n    async def on_kill(self):\n        \"\"\"人がタスクを止めたとき。Spark のジョブも止める\"\"\"\n        async with CoreApi() as core:\n            await core.delete_namespaced_pod(self.pod, NAMESPACE)"
+    }
+   ]
+  },
+  "test": {
+   "command": "labs/airflow/test.sh -v | grep -E 'PASSED|FAILED|passed|failed' |\n  sed -E 's/ +\\[.*//; s/tests.*:://; s/=+ ?//g'",
+   "exit": 0,
+   "at": "2026-12-26T04:19:42+09:00",
+   "pages": [
+    {
+     "text": "test_all_dags_load PASSED\ntest_daily_gmv_shape PASSED\ntest_name_is_same_for_same_run PASSED\ntest_driver_goes_to_queue_without_secret_value PASSED\ntest_execute_submits_then_defers PASSED\ntest_existing_job_is_not_submitted_twice[Pending] PASSED\ntest_existing_job_is_not_submitted_twice[Running] PASSED\ntest_existing_job_is_not_submitted_twice[Succeeded] PASSED\ntest_failed_job_is_replaced PASSED\ntest_finish_returns_result_and_cleans_up PASSED\ntest_finish_fails_and_keeps_pod PASSED\ntest_trigger_waits_until_done PASSED\ntest_trigger_reports_deleted_pod PASSED\ntest_trigger_survives_moving_to_another_triggerer PASSED\ntest_kill_deletes_driver PASSED\n15 passed in 3.49s"
+    }
+   ]
+  },
+  "slots": {
+   "command": "af=labs/airflow/af.sh\n$af pools set spark 2 \"待ち方を比べる実験\" | tail -1\n$af dags unpause wait_in_pod >/dev/null\n$af dags unpause wait_in_triggerer >/dev/null\npython3 labs/ch33/slots.py",
+   "exit": 0,
+   "at": "2026-12-26T04:32:10+09:00",
+   "pages": [
+    {
+     "text": "Pool spark created\nDAG                全体  ジョブ  タスクの Pod  枠の延べ  Pod の延べ\nwait_in_pod        154   2       4             302       309\nwait_in_triggerer  90    4       4             41        59"
+    }
+   ]
+  },
+  "triggerer": {
+   "command": "python3 labs/airflow/api.py run wait_in_triggerer >/dev/null\nsleep 25\nkubectl -n airflow delete pod -l component=triggerer | cut -d' ' -f1,3\nlabs/airflow/wait.sh wait_in_triggerer | grep -v success\nfor n in 0 1 2 3; do\n  python3 labs/airflow/api.py log wait_in_triggerer job$n\ndone",
+   "exit": 0,
+   "at": "2026-12-26T04:33:44+09:00",
+   "pages": [
+    {
+     "text": "pod deleted\nドライバー wait-in-triggerer-09fcde7e57 を出しました\nドライバー wait-in-triggerer-cc1303207a を出しました\nドライバー wait-in-triggerer-5a6627aa19 を出しました\nドライバー wait-in-triggerer-ca8655d0f5 を出しました"
+    }
+   ]
+  },
+  "stop": {
+   "command": "python3 labs/airflow/api.py run wait_in_triggerer >/dev/null\nsleep 25\ncount() {\n  kubectl -n lakehouse get pods -l made-by=airflow -o name | wc -l\n}\necho \"止める前のドライバー：$(count)\"\npython3 labs/airflow/api.py stop wait_in_triggerer\nsleep 10\necho \"止めた後のドライバー：$(count)\"",
+   "exit": 0,
+   "at": "2026-12-26T04:34:20+09:00",
+   "pages": [
+    {
+     "text": "止める前のドライバー：4\nfailed\n止めた後のドライバー：0"
+    }
+   ]
+  },
+  "care": {
+   "command": "sed -n '/^    \"daily_gmv_care\"/,/^):/p' labs/airflow/dags/daily_gmv.py\nsed -n '/^call(/,/^result/p' labs/airflow/jobs/maintain.py | sed '$d'",
+   "exit": 0,
+   "at": "2026-12-26T04:34:20+09:00",
+   "pages": [
+    {
+     "text": "    \"daily_gmv_care\",\n    # 日ごとの更新を月ごとに集め、その月の全部の日がそろったら動かす\n    schedule=PartitionedAssetTimetable(\n        assets=GMV,\n        default_partition_mapper=RollupMapper(\n            upstream_mapper=StartOfMonthMapper(input_format=\"%Y-%m-%d\"),\n            window=MonthWindow())),\n    max_active_runs=1,\n    tags=[\"第33章\"],\n):\ncall(\"rewrite_data_files\")\ncall(\"rewrite_position_delete_files\")\ncall(\"rewrite_manifests\")\ncall(\"expire_snapshots\", \", older_than => TIMESTAMP \"\n     f\"'{datetime.now():%Y-%m-%d %H:%M:%S}', retain_last => {keep}\")\n# 3 日より新しいファイルは、迷子に見えても消さない（書きかけかもしれない）\ncall(\"remove_orphan_files\", \", prefix_listing => true\")"
+    }
+   ]
+  },
+  "waiting": {
+   "command": "labs/airflow/af.sh dags unpause daily_gmv_care >/dev/null\npython3 labs/airflow/api.py run daily_gmv 2026-11-30 >/dev/null\nlabs/airflow/wait.sh daily_gmv >/dev/null\nsleep 5\nlabs/airflow/db.sh \"\nSELECT target_partition_key AS month,\n  count(DISTINCT source_partition_key) AS days,\n  max(source_partition_key) AS newest\nFROM partitioned_asset_key_log GROUP BY 1\"\nlabs/airflow/db.sh \"\nSELECT count(*) AS care_runs FROM dag_run WHERE dag_id = 'daily_gmv_care'\"",
+   "exit": 0,
+   "at": "2026-12-26T04:35:25+09:00",
+   "pages": [
+    {
+     "text": "  month  | days |   newest   \n---------+------+------------\n 2026-11 |    1 | 2026-11-30\n\n care_runs \n-----------\n         0"
+    }
+   ]
+  },
+  "dry": {
+   "command": "fill() {\n  labs/airflow/af.sh backfill create --dag-id daily_gmv \\\n    --from-date 2026-11-01 --reprocess-behavior completed \"$@\"\n}\ndays() { awk -F'|' '$3 ~ /2026/ {print $3}' | sed -n '1p;$p' | xargs; }\nfill --to-date 2026-11-30 --dry-run | days\nfill --to-date \"2026-11-30 23:59\" --dry-run | days",
+   "exit": 0,
+   "at": "2026-12-26T04:35:31+09:00",
+   "pages": [
+    {
+     "text": "2026-11-01 2026-11-29\n2026-11-01 2026-11-30"
+    }
+   ]
+  },
+  "fill": {
+   "command": "fill --to-date \"2026-11-30 23:59\" --max-active-runs 4 >/dev/null 2>&1\ntime labs/airflow/wait.sh daily_gmv\npython3 labs/ch33/reconcile.py 2026-11-01 2026-11-30",
+   "exit": 0,
+   "at": "2026-12-26T04:45:29+09:00",
+   "pages": [
+    {
+     "text": "success：33\n\nreal\t9m26.085s\nuser\t0m16.847s\nsys\t0m15.496s\n                日数  件数     流通総額（円）\n元の CSV        30    329,649  2,804,721,261\nmart.daily_gmv  30    329,649  2,804,721,261\n件数か金額の合わない日：0"
+    }
+   ]
+  },
+  "again": {
+   "command": "fill --to-date \"2026-11-30 23:59\" --max-active-runs 4 >/dev/null 2>&1\nlabs/airflow/wait.sh daily_gmv\npython3 labs/ch33/reconcile.py 2026-11-01 2026-11-30",
+   "exit": 0,
+   "at": "2026-12-26T04:55:44+09:00",
+   "pages": [
+    {
+     "text": "success：63\n                日数  件数     流通総額（円）\n元の CSV        30    329,649  2,804,721,261\nmart.daily_gmv  30    329,649  2,804,721,261\n件数か金額の合わない日：0"
+    }
+   ]
+  },
+  "cared": {
+   "command": "labs/airflow/wait.sh daily_gmv_care\npython3 labs/airflow/api.py log daily_gmv_care maintain | tail -1 |\n  sed -E 's/, \"(before|after)/,\\n \"\\1/g'",
+   "exit": 0,
+   "at": "2026-12-26T04:56:11+09:00",
+   "pages": [
+    {
+     "text": "success：2\n結果 {\"table\": \"mart.daily_gmv\",\n \"before\": {\"files\": 30, \"snapshots\": 35, \"manifests\": 31},\n \"after\": {\"files\": 30, \"snapshots\": 5, \"manifests\": 1}}"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 33",
+   "exit": 0,
+   "at": "2026-12-26T04:56:46+09:00",
+   "pages": [
+    {
+     "text": "OK  Pod を作れるのはタスクだけ、Secret は読めない：yes no no\nOK  単体テスト：15 passed\nOK  照合：件数か金額の合わない日：0\nOK  成功した日：30\nOK  片付けの実行：2026-11 success"
+    }
+   ]
+  }
+ }
+}
