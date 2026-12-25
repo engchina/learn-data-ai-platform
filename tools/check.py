@@ -5,6 +5,7 @@
 - README.md・design/・course/ の相対リンクと画像のパスが実在するか
 - images/ の図のファイル名が images/chNN/NN_名前.png（.svg）の規則に合っているか
 - 原稿に、IP アドレスや OCID のような書いてはいけない値がないか
+- 本になる文章（README.md・course/・図の SVG・tools/publish.py）が、本書の企画のもとになった求人に触れていないか
 外部のリンク（https://）は lychee で別に検査する。archive/v1/ は前版なので対象にしない。
 """
 import re
@@ -17,6 +18,7 @@ LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)\)")
 FIGURE = re.compile(r"(ch\d{2}|appendix)/\d{2}_[a-z0-9-]+\.(png|svg)$|appendix/[A-E]-\d{2}_[a-z0-9-]+\.(png|svg)$")
 SECRET = [(re.compile(r"ocid1\.[a-z0-9]+\.oc1\.[a-z0-9-]*\.[a-z0-9]{20,}"), "OCID"),
           (re.compile(r"(?<![\d.])(?!(?:127|10|0)\.)(\d{1,3}\.){3}\d{1,3}(?![\d.])"), "IP アドレス")]
+RECRUIT = re.compile(r"求人|募集要件|募集要項|職務記述|海報|海报|招聘")
 ALLOWED_IP = {"0.0.0.0", "127.0.0.1"}
 
 
@@ -26,8 +28,18 @@ def documents():
     yield from sorted((ROOT / "course").rglob("*.md"))
 
 
+def book_text():
+    yield ROOT / "README.md"
+    yield ROOT / "tools" / "publish.py"  # 扉と部の説明
+    yield from sorted((ROOT / "course").rglob("*.md"))
+    yield from sorted((ROOT / "images").rglob("*.svg"))
+
+
 def main():
     problems = []
+    for doc in book_text():
+        for word in sorted(set(RECRUIT.findall(doc.read_text(encoding="utf-8")))):
+            problems.append(f"{doc.relative_to(ROOT)}: 本の中で求人に触れています: {word}")
     for doc in documents():
         text = doc.read_text(encoding="utf-8")
         rel = doc.relative_to(ROOT)
