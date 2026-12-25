@@ -4,6 +4,7 @@
     python3 tools/run_book.py 5                 # 第5章を最初から
     python3 tools/run_book.py 5 --from "Step 3" # その見出しから
     python3 tools/run_book.py 5 --to "Step 4"   # その見出しの手前まで
+    python3 tools/run_book.py 5 --only stop,back  # その手順だけ（ほかは export だけを効かせる）
     python3 tools/run_book.py 5 --list          # 動かすコマンドを表示するだけ
 
 - 一つの bash で続けて動かすので、`cd` と `export` は次のコマンドへ引き継ぐ。最初の場所はリポジトリの最上位。
@@ -54,6 +55,7 @@ def main():
     number = int(sys.argv[1])
     source = next((ROOT / "course").rglob(f"ch{number:02d}.md"))
     begin, end, limit = option("--from"), option("--to"), int(option("--timeout") or 900)
+    only = set((option("--only") or "").split(",")) - {""}
     active = begin is None
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
     shell = subprocess.Popen(["bash", "--norc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -65,10 +67,14 @@ def main():
             if end and title.startswith(end):
                 break
             active = active or title.startswith(begin)
-            if active:
+            if active and not only:
                 print(f"\n## {title}", flush=True)
             continue
         if not active or m["skip"]:
+            continue
+        if only and m["step"] not in only:
+            for line in re.findall(r"^export .*$", m["code"], re.M):
+                shell.stdin.write(line + "\n")
             continue
         print("$ " + m["code"].rstrip().replace("\n", "\n  "), flush=True)
         if "--list" in sys.argv:

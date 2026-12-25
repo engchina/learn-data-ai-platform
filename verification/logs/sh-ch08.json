@@ -1,0 +1,94 @@
+{
+ "steps": {
+  "dirs": {
+   "command": "export COMPOSE_FILE=labs/hadoop/compose.yaml\ndocker exec shiosai-client bash -c '\nhdfs dfs -mkdir -p /user/hadoop /user/batch /user/analysis\nhdfs dfs -chown batch /user/batch\nhdfs dfs -chown analysis /user/analysis\nhdfs dfs -mkdir -p /tmp /yarn-logs /mr-history/tmp /mr-history/done\nhdfs dfs -chmod 1777 /tmp /yarn-logs /mr-history/tmp\nhdfs dfs -ls /user'",
+   "exit": 0,
+   "at": "2026-12-25T17:26:45+09:00",
+   "pages": [
+    {
+     "text": "Found 3 items\ndrwxr-xr-x   - analysis supergroup          0 2026-12-25 17:09 /user/analysis\ndrwxr-xr-x   - batch    supergroup          0 2026-12-25 17:25 /user/batch\ndrwxr-xr-x   - hadoop   supergroup          0 2026-12-25 17:08 /user/hadoop"
+    }
+   ]
+  },
+  "nodes": {
+   "command": "cp -rT labs/hadoop/conf labs/hadoop/conf-rm\ndocker compose --profile yarn up -d\nsleep 25\ndocker exec shiosai-client yarn node -list | expand | cut -c1-61",
+   "exit": 0,
+   "at": "2026-12-25T17:52:28+09:00",
+   "pages": [
+    {
+     "text": " Container shiosai-jn3 Running \n Container shiosai-nm1 Running \n Container shiosai-zk2 Running \n Container shiosai-dn2 Running \n Container shiosai-rm Running \n Container shiosai-jn1 Running \n Container shiosai-jn2 Running \n Container shiosai-nm3 Running \n Container shiosai-zk3 Running \n Container shiosai-nn1 Running \n Container shiosai-nn2 Running \n Container shiosai-dn3 Running \n Container shiosai-dn1 Running \n Container shiosai-client Running \n Container shiosai-nm2 Running \n Container shiosai-zk1 Running \nTotal Nodes:3\n         Node-Id             Node-State Node-Http-Address    \n       dn1:45157                RUNNING          dn1:8042    \n       dn2:46199                RUNNING          dn2:8042    \n       dn3:43935                RUNNING          dn3:8042"
+    }
+   ]
+  },
+  "first-job": {
+   "command": "docker exec shiosai-client bash -c '\ncd /opt/hadoop/share/hadoop/mapreduce\nyarn jar hadoop-mapreduce-examples-3.4.3.jar \\\n  grep /shiosai/clicks /tmp/types \"\\\"type\\\":\\\"[a-z_]+\\\"\"\nhdfs dfs -cat /tmp/types/part-r-00000\nhdfs dfs -rm -r -skipTrash /tmp/types'",
+   "exit": 0,
+   "at": "2026-12-25T17:41:21+09:00",
+   "pages": [
+    {
+     "text": "2411940\t\"type\":\"view\"\n1608080\t\"type\":\"cart\"\n1004964\t\"type\":\"purchase\"\nDeleted /tmp/types"
+    }
+   ]
+  },
+  "one-queue": {
+   "command": "labs/ch08/contend.py",
+   "exit": 0,
+   "at": "2026-12-25T17:43:56+09:00",
+   "pages": [
+    {
+     "text": "経過(秒)  使用中のコア   default     batch  analysis\n      0        12/12        12         -         -\n     10        12/12        12         -         -\n     20        12/12        12         -         -\n     30        12/12        12         -         -\n     40        12/12        12         -         -\n     50        12/12        12         -         -\n     60        12/12        12         -         -\n     70        12/12        12         -         -\n     80        12/12        12         -         -\n     90        12/12        12         -         -\n    100        12/12        12         -         -\n    110        12/12        12         -         -\n    120         6/12         6         -         -\n\nbatch    キュー default   始まるまで   0.0 秒  全体  137.8 秒  返した枠 0\nanalysis キュー default   始まるまで 109.0 秒  全体  122.4 秒  返した枠 0"
+    }
+   ]
+  },
+  "queues": {
+   "command": "cp labs/ch08/capacity-scheduler.xml labs/hadoop/conf-rm/\ndocker exec shiosai-rm yarn rmadmin -refreshQueues 2>&1 | grep -i error\nlabs/ch08/queues.py",
+   "exit": 0,
+   "at": "2026-12-25T17:43:57+09:00",
+   "pages": [
+    {
+     "text": "動いている NodeManager：3\nanalysis  割当て   40%  上限  100%\nbatch     割当て   50%  上限  100%\ndefault   割当て   10%  上限   20%"
+    }
+   ]
+  },
+  "acl": {
+   "command": "docker exec -e HADOOP_USER_NAME=batch shiosai-client bash -c '\nEX=/opt/hadoop/share/hadoop/mapreduce/hadoop-mapreduce-examples-3.4.3.jar\nyarn jar $EX pi -Dmapreduce.job.queuename=analysis 2 10 2>&1 |\n  grep -oE \"User .*\" | sed \"s/application_[0-9_]*/<ID>/\" | sort -u\nyarn jar $EX pi 2 10 | tail -1'\nlabs/ch08/queues.py batch",
+   "exit": 0,
+   "at": "2026-12-25T17:44:17+09:00",
+   "pages": [
+    {
+     "text": "User batch does not have permission to submit <ID> to queue analysis\nEstimated value of Pi is 3.80000000000000000000\n利用者 batch  キュー root.batch  結果 SUCCEEDED"
+    }
+   ]
+  },
+  "two-queues": {
+   "command": "labs/ch08/contend.py",
+   "exit": 0,
+   "at": "2026-12-25T17:47:20+09:00",
+   "pages": [
+    {
+     "text": "経過(秒)  使用中のコア   default     batch  analysis\n      0        12/12         0        12         0\n     10        12/12         0        12         0\n     20        12/12         0        12         0\n     30        12/12         0        11         1\n     40        12/12         0        11         1\n     50        12/12         0        11         1\n     60        12/12         0        11         1\n     70        12/12         0         8         4\n     80        12/12         0        11         1\n\nbatch    キュー batch     始まるまで   0.1 秒  全体  179.6 秒  返した枠 0\nanalysis キュー analysis  始まるまで  23.3 秒  全体   76.9 秒  返した枠 0"
+    }
+   ]
+  },
+  "preemption": {
+   "command": "sed -i '/scheduler.monitor.enable/s/false/true/' \\\n  labs/hadoop/conf-rm/yarn-site.xml\ndocker restart shiosai-rm\nsleep 30\nlabs/ch08/contend.py",
+   "exit": 0,
+   "at": "2026-12-25T17:50:53+09:00",
+   "pages": [
+    {
+     "text": "shiosai-rm\n経過(秒)  使用中のコア   default     batch  analysis\n      0        12/12         0        12         0\n     10        12/12         0        12         0\n     20        12/12         0        12         0\n     30        12/12         0         7         5\n\nbatch    キュー batch     始まるまで   0.8 秒  全体  177.4 秒  返した枠 1\nanalysis キュー analysis  始まるまで  20.8 秒  全体   34.9 秒  返した枠 0"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 8",
+   "exit": 0,
+   "at": "2026-12-25T17:50:54+09:00",
+   "pages": [
+    {
+     "text": "OK  動いている NodeManager：3\nOK  batch の割当て（%）：50\nOK  analysis の割当て（%）：40\nOK  batch の利用者が batch を使える：1\nOK  batch の利用者が analysis を使える：0"
+    }
+   ]
+  }
+ }
+}

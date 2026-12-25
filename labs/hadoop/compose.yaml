@@ -1,5 +1,5 @@
 # 第7〜12章：二重化した HDFS。DataNode とボリュームは第6章のものを引き継ぐ。
-# 章が進むと、profile で部品を足す：yarn（第8章）
+# 章が進むと、profile で部品を足す：yarn（第8章）、spark（第9章）
 name: shiosai-hdfs
 x-node: &node
   build: .
@@ -102,7 +102,7 @@ services:
     ports: ["127.0.0.1:8088:8088"]
     # キューの設定は、動かしたまま読み直せるように、ディレクトリごと見せる
     environment: { HADOOP_HEAPSIZE_MAX: 512m, TZ: Asia/Tokyo, HADOOP_CONF_DIR: /conf }
-    volumes: ["./conf:/conf:ro"]
+    volumes: ["./conf-rm:/conf:ro"]
   # NodeManager は、DataNode と同じ名前と通信の口を使う（同じノードで二つを動かすのと同じ形）
   nm1: &nm
     <<: *node
@@ -120,6 +120,21 @@ services:
     <<: *nm
     container_name: shiosai-nm3
     network_mode: service:dn3
+  # Spark のコマンドを打つ場所。ふだんは、終わったジョブの履歴の画面（18080）を出している
+  spark:
+    image: apache/spark:4.1.4-scala2.13-java17-python3-ubuntu
+    profiles: [spark]
+    container_name: shiosai-spark
+    hostname: spark
+    entrypoint: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.history.HistoryServer"]
+    ports: ["127.0.0.1:4040:4040", "127.0.0.1:18080:18080"]
+    environment:
+      TZ: Asia/Tokyo
+      HADOOP_CONF_DIR: /opt/hadoop/etc/hadoop
+      SPARK_CONF_DIR: /labs/hadoop/spark
+      PATH: /opt/spark/bin:/opt/java/openjdk/bin:/usr/local/bin:/usr/bin:/bin
+    mem_limit: 6g
+    volumes: [*conf-core, *conf-hdfs, *conf-yarn, *conf-mapred, *labs]
 volumes:
   nn1: { name: shiosai-hdfs-nn1 }
   nn2: { name: shiosai-hdfs-nn2 }
