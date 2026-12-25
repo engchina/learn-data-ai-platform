@@ -1,0 +1,154 @@
+{
+ "steps": {
+  "cruise": {
+   "command": "cat labs/ch23/cruise.yaml\nkubectl -n kafka patch kafka shiosai-kafka --type merge \\\n  --patch-file labs/ch23/cruise.yaml\nsleep 20\nkubectl -n kafka wait kafka/shiosai-kafka --for=condition=Ready \\\n  --timeout=10m\nlabs/ch23/spread.sh",
+   "exit": 0,
+   "at": "2026-12-26T06:36:14+09:00",
+   "pages": [
+    {
+     "text": "# 第23章：Cruise Control を足す\nspec:\n  cruiseControl:\n    resources:\n      requests: {cpu: 200m, memory: 768Mi}\n      limits: {memory: 768Mi}\n    jvmOptions: {-Xms: 512m, -Xmx: 512m}\nkafka.kafka.strimzi.io/shiosai-kafka patched\nkafka.kafka.strimzi.io/shiosai-kafka condition met\nブローカー 0：複製 228、リーダー 145\nブローカー 1：複製 228、リーダー  61\nブローカー 2：複製 228、リーダー  22"
+    }
+   ]
+  },
+  "add": {
+   "command": "labs/kafka/run.sh kafka-topics --create --topic trial-steady \\\n  --partitions 6 --replication-factor 3\nlabs/kafka/run.sh labs/ch21/steady.py trial-steady 600 > /tmp/steady &\nkubectl -n kafka scale kafkanodepool broker --replicas=4\nsleep 20\nkubectl -n kafka wait kafka/shiosai-kafka --for=condition=Ready \\\n  --timeout=10m\nkubectl -n kafka wait pod/shiosai-kafka-broker-6 --for=condition=Ready \\\n  --timeout=5m\nkubectl -n kafka get pods -l strimzi.io/pool-name=broker\nlabs/ch23/spread.sh",
+   "exit": 0,
+   "at": "2026-12-26T06:36:50+09:00",
+   "pages": [
+    {
+     "text": "Created topic trial-steady.\nkafkanodepool.kafka.strimzi.io/broker scaled\nkafka.kafka.strimzi.io/shiosai-kafka condition met\npod/shiosai-kafka-broker-6 condition met\nNAME                     READY   STATUS    RESTARTS   AGE\nshiosai-kafka-broker-0   1/1     Running   0          2m44s\nshiosai-kafka-broker-1   1/1     Running   0          2m15s\nshiosai-kafka-broker-2   1/1     Running   0          106s\nshiosai-kafka-broker-6   1/1     Running   0          30s\nブローカー 0：複製 234、リーダー 147\nブローカー 1：複製 234、リーダー  63\nブローカー 2：複製 234、リーダー  24"
+    }
+   ]
+  },
+  "plan": {
+   "command": "grep -v '^#' labs/ch23/rebalance.yaml\nkubectl -n kafka apply -f labs/ch23/rebalance.yaml\nkubectl -n kafka wait kafkarebalance/add-one \\\n  --for=condition=ProposalReady --timeout=15m\nkubectl -n kafka get kafkarebalance add-one -o json |\n  python3 labs/ch23/plan.py",
+   "exit": 0,
+   "at": "2026-12-26T06:42:28+09:00",
+   "pages": [
+    {
+     "text": "apiVersion: kafka.strimzi.io/v1\nkind: KafkaRebalance\nmetadata:\n  name: add-one\n  labels: {strimzi.io/cluster: shiosai-kafka}\nspec:\n  mode: add-brokers\n  brokers: [6]\nkafkarebalance.kafka.strimzi.io/add-one created\nkafkarebalance.kafka.strimzi.io/add-one condition met\n動かす複製：75\n動かすリーダー：0\n動かす量（MB）：3\n計画の前の釣り合い（100 が最良）：79.77263407051032\n計画の後の釣り合い：79.77263407051032"
+    }
+   ]
+  },
+  "balance": {
+   "command": "kubectl -n kafka annotate kafkarebalance add-one \\\n  strimzi.io/rebalance=approve\nkubectl -n kafka wait kafkarebalance/add-one --for=condition=Ready \\\n  --timeout=15m\nlabs/ch23/spread.sh\nwait\ncat /tmp/steady",
+   "exit": 0,
+   "at": "2026-12-26T06:46:18+09:00",
+   "pages": [
+    {
+     "text": "kafkarebalance.kafka.strimzi.io/add-one annotated\nkafkarebalance.kafka.strimzi.io/add-one condition met\nブローカー 0：複製 234、リーダー  66\nブローカー 1：複製 159、リーダー  50\nブローカー 2：複製 234、リーダー  54\nブローカー 6：複製  75、リーダー  64\n送った 180,000  届いた 180,000  失敗 0   残っていた 180,000  重なった 0\n届くまで：中央値 7 ミリ秒、最大 0.1 秒\nいちばん長い途切れ：0 番 0.1 秒、1 番 0.1 秒、2 番 0.1 秒、3 番 0.1 秒、4 番 0.1 秒、5 番 0.1 秒"
+    }
+   ]
+  },
+  "refuse": {
+   "command": "kubectl -n kafka scale kafkanodepool broker --replicas=3\nsleep 60\nkubectl -n kafka get kafka shiosai-kafka -o json |\n  python3 -c 'import json, sys\nfor c in json.load(sys.stdin)[\"status\"][\"conditions\"]:\n    print(c[\"type\"], c.get(\"reason\", \"\"), c.get(\"message\", \"\"))' |\n  cut -c1-150\nkubectl -n kafka get pods -l strimzi.io/pool-name=broker --no-headers | wc -l",
+   "exit": 0,
+   "at": "2026-12-26T06:47:20+09:00",
+   "pages": [
+    {
+     "text": "kafkanodepool.kafka.strimzi.io/broker scaled\nWarning ScaleDownPreventionCheck Reverting scale-down of KafkaNodePool broker by changing number of replicas to 4\nReady  \n4"
+    }
+   ]
+  },
+  "remove": {
+   "command": "sed -e 's/add-one/remove-one/; s/add-brokers/remove-brokers/' \\\n  labs/ch23/rebalance.yaml |\n  sed '/^  labels/i\\  annotations: {strimzi.io/rebalance-auto-approval: \"true\"}' |\n  kubectl -n kafka apply -f -\nkubectl -n kafka wait kafkarebalance/remove-one \\\n  --for=condition=Ready --timeout=15m\nlabs/ch23/spread.sh\nsleep 60\nkubectl -n kafka get pods -l strimzi.io/pool-name=broker",
+   "exit": 0,
+   "at": "2026-12-26T06:51:31+09:00",
+   "pages": [
+    {
+     "text": "kafkarebalance.kafka.strimzi.io/remove-one created\nkafkarebalance.kafka.strimzi.io/remove-one condition met\nブローカー 0：複製 234、リーダー  66\nブローカー 1：複製 234、リーダー 114\nブローカー 2：複製 234、リーダー  54\nNAME                     READY   STATUS    RESTARTS   AGE\nshiosai-kafka-broker-0   1/1     Running   0          17m\nshiosai-kafka-broker-1   1/1     Running   0          16m\nshiosai-kafka-broker-2   1/1     Running   0          16m"
+    }
+   ]
+  },
+  "next": {
+   "command": "grep -A5 '^  kafka:' labs/ch23/next.yaml\nkubectl -n kafka apply -f labs/ch23/next.yaml\nkubectl -n kafka wait kafka/shiosai-next --for=condition=Ready \\\n  --timeout=10m\nkubectl -n kafka exec shiosai-next-both-0 -c kafka -- \\\n  bin/kafka-topics.sh --bootstrap-server localhost:9092 --create \\\n  --topic trial-up --partitions 6 --replication-factor 3",
+   "exit": 0,
+   "at": "2026-12-26T07:12:43+09:00",
+   "pages": [
+    {
+     "text": "  kafka:\n    version: 4.3.1\n    metadataVersion: 4.3-IV0\n    listeners:\n      - {name: plain, port: 9092, type: internal, tls: false}\n    config:\nkafkanodepool.kafka.strimzi.io/both created\nkafka.kafka.strimzi.io/shiosai-next created\nkafka.kafka.strimzi.io/shiosai-next condition met\nCreated topic trial-up."
+    }
+   ]
+  },
+  "up": {
+   "command": "next=\"bootstrap.servers=shiosai-next-kafka-bootstrap:9092\n  security.protocol=PLAINTEXT\"\nlabs/kafka/run.sh labs/ch21/steady.py trial-up 240 $next > /tmp/steady &\nsleep 10\nkubectl -n kafka patch kafka shiosai-next --type merge \\\n  -p '{\"spec\": {\"kafka\": {\"version\": \"4.4.0\"}}}'\nsleep 20\nkubectl -n kafka wait kafka/shiosai-next --for=condition=Ready \\\n  --timeout=10m\nlabs/ch23/version.sh\nwait\ncat /tmp/steady",
+   "exit": 0,
+   "at": "2026-12-26T07:16:44+09:00",
+   "pages": [
+    {
+     "text": "kafka.kafka.strimzi.io/shiosai-next patched\nkafka.kafka.strimzi.io/shiosai-next condition met\nshiosai-next-both-0：4.4.0\nshiosai-next-both-1：4.4.0\nshiosai-next-both-2：4.4.0\nmetadata.version：4.3-IV0\n送った 72,000  届いた 72,000  失敗 0   残っていた 72,000  重なった 0\n届くまで：中央値 7 ミリ秒、最大 0.6 秒\nいちばん長い途切れ：0 番 0.3 秒、1 番 0.2 秒、2 番 0.3 秒、3 番 0.2 秒、4 番 0.2 秒、5 番 0.3 秒"
+    }
+   ]
+  },
+  "finish": {
+   "command": "kubectl -n kafka patch kafka shiosai-next --type merge \\\n  -p '{\"spec\": {\"kafka\": {\"metadataVersion\": \"4.4-IV2\"}}}'\nsleep 30\nkubectl -n kafka wait kafka/shiosai-next --for=condition=Ready \\\n  --timeout=10m\nlabs/ch23/version.sh",
+   "exit": 0,
+   "at": "2026-12-26T07:17:17+09:00",
+   "pages": [
+    {
+     "text": "kafka.kafka.strimzi.io/shiosai-next patched\nkafka.kafka.strimzi.io/shiosai-next condition met\nshiosai-next-both-0：4.4.0\nshiosai-next-both-1：4.4.0\nshiosai-next-both-2：4.4.0\nmetadata.version：4.4-IV2"
+    }
+   ]
+  },
+  "zone": {
+   "command": "for i in 0 1 2 6; do\n  node=$(kubectl -n kafka get pod shiosai-kafka-broker-$i \\\n    -o jsonpath='{.spec.nodeName}')\n  echo \"ブローカー $i：$(kubectl get node $node \\\n    -o jsonpath='{.metadata.labels.topology\\.kubernetes\\.io/zone}')\"\ndone",
+   "exit": 0,
+   "at": "2026-12-26T06:46:20+09:00",
+   "pages": [
+    {
+     "text": "ブローカー 0：zone-3\nブローカー 1：zone-2\nブローカー 2：zone-1\nブローカー 6：zone-2"
+    }
+   ]
+  },
+  "range": {
+   "command": "state() {\n  kubectl -n kafka get kafka shiosai-next -o json | python3 -c '\nimport json, sys, textwrap\nfor c in json.load(sys.stdin)[\"status\"][\"conditions\"]:\n    line = \" \".join([c[\"type\"], c.get(\"reason\", \"\"), c.get(\"message\", \"\")])\n    print(\"\\n  \".join(textwrap.wrap(line, 72)))'\n  kubectl -n kafka get pods -l strimzi.io/pool-name=both --no-headers\n}\nkubectl -n kafka patch kafka shiosai-next --type merge \\\n  -p '{\"spec\": {\"kafka\": {\"config\": {\"log.segment.bytes\": 1000}}}}'\nsleep 20\nstate\nkubectl -n kafka patch kafka shiosai-next --type merge \\\n  -p '{\"spec\": {\"kafka\": {\"config\": {\"log.segment.bytes\": null}}}}'\nsleep 5\nkubectl -n kafka wait kafka/shiosai-next --for=condition=Ready \\\n  --timeout=5m",
+   "exit": 0,
+   "at": "2026-12-26T07:17:43+09:00",
+   "pages": [
+    {
+     "text": "kafka.kafka.strimzi.io/shiosai-next patched\nNotReady InvalidResourceException Kafka kafka/shiosai-next has invalid\n  spec.kafka.config: log.segment.bytes has value 1000 which less than the\n  minimum value 1048576\nshiosai-next-both-0   1/1   Running   0     3m47s\nshiosai-next-both-1   1/1   Running   0     4m40s\nshiosai-next-both-2   1/1   Running   0     4m13s\nkafka.kafka.strimzi.io/shiosai-next patched\nkafka.kafka.strimzi.io/shiosai-next condition met"
+    }
+   ]
+  },
+  "wrong": {
+   "command": "labs/kafka/run.sh labs/ch21/steady.py trial-up 480 $next > /tmp/steady &\nmemory() {\n  kubectl -n kafka patch kafkanodepool both --type merge -p \"{\\\"spec\\\":\n    {\\\"resources\\\": {\\\"requests\\\": {\\\"memory\\\": \\\"$1\\\"},\n    \\\"limits\\\": {\\\"memory\\\": \\\"$1\\\"}}}}\"\n}\nmemory 300Mi\nsleep 90\nstate\nsleep 270\necho \"== 6 分後\"\nstate",
+   "exit": 0,
+   "at": "2026-12-26T07:23:44+09:00",
+   "pages": [
+    {
+     "text": "kafkanodepool.kafka.strimzi.io/both patched\nReady\nshiosai-next-both-0   0/1   CrashLoopBackOff   3 (24s ago)   86s\nshiosai-next-both-1   1/1   Running            0             6m16s\nshiosai-next-both-2   1/1   Running            0             5m49s\n== 6 分後\nNotReady FatalProblem Pod is unschedulable or is not starting\nshiosai-next-both-0   0/1   CrashLoopBackOff   5 (2m36s ago)   5m56s\nshiosai-next-both-1   1/1   Running            0               10m\nshiosai-next-both-2   1/1   Running            0               10m"
+    }
+   ]
+  },
+  "restore": {
+   "command": "memory 1Gi\nsleep 60\nkubectl -n kafka wait kafka/shiosai-next --for=condition=Ready \\\n  --timeout=5m\nstate\nwait\ncat /tmp/steady",
+   "exit": 0,
+   "at": "2026-12-26T07:25:46+09:00",
+   "pages": [
+    {
+     "text": "kafkanodepool.kafka.strimzi.io/both patched\nkafka.kafka.strimzi.io/shiosai-next condition met\nReady\nshiosai-next-both-0   1/1   Running   0     59s\nshiosai-next-both-1   1/1   Running   0     11m\nshiosai-next-both-2   1/1   Running   0     11m\n送った 144,000  届いた 144,000  失敗 0   残っていた 144,000  重なった 0\n届くまで：中央値 7 ミリ秒、最大 1.1 秒\nいちばん長い途切れ：0 番 0.1 秒、1 番 1.0 秒、2 番 0.1 秒、3 番 1.0 秒、4 番 1.1 秒、5 番 0.1 秒"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 23",
+   "exit": 0,
+   "at": "2026-12-26T07:25:52+09:00",
+   "pages": [
+    {
+     "text": "OK  複製を持つブローカー：3\nOK  複製が足りないパーティション：0\nOK  shiosai-next の版：4.4.0 4.4-IV2\nOK  shiosai-next の Pod：true true true"
+    }
+   ]
+  },
+  "clean": {
+   "command": "kubectl -n kafka delete kafka/shiosai-next kafkanodepool/both\nkubectl -n kafka wait pod -l strimzi.io/cluster=shiosai-next \\\n  --for=delete --timeout=2m\nkubectl -n kafka delete pvc -l strimzi.io/cluster=shiosai-next\nkubectl -n kafka delete kafkarebalance --all\nkubectl -n kafka patch kafka shiosai-kafka --type merge \\\n  -p '{\"spec\": {\"cruiseControl\": null}}'\nsleep 20\nkubectl -n kafka wait kafka/shiosai-kafka --for=condition=Ready \\\n  --timeout=10m\nlabs/kafka/run.sh kafka-topics --delete \\\n  --topic 'trial-.*|strimzi.cruisecontrol.*'\nkubectl -n kafka get pvc data-0-shiosai-kafka-broker-6",
+   "exit": 0,
+   "at": "2026-12-26T07:08:31+09:00",
+   "pages": [
+    {
+     "text": "kafka.kafka.strimzi.io \"shiosai-next\" deleted from kafka namespace\nkafkanodepool.kafka.strimzi.io \"both\" deleted from kafka namespace\npod/shiosai-next-both-0 condition met\npod/shiosai-next-both-1 condition met\npod/shiosai-next-both-2 condition met\npersistentvolumeclaim \"data-0-shiosai-next-both-0\" deleted from kafka namespace\npersistentvolumeclaim \"data-0-shiosai-next-both-1\" deleted from kafka namespace\npersistentvolumeclaim \"data-0-shiosai-next-both-2\" deleted from kafka namespace\nkafkarebalance.kafka.strimzi.io \"add-one\" deleted from kafka namespace\nkafkarebalance.kafka.strimzi.io \"remove-one\" deleted from kafka namespace\nkafka.kafka.strimzi.io/shiosai-kafka patched\nkafka.kafka.strimzi.io/shiosai-kafka condition met\nNAME                            STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE\ndata-0-shiosai-kafka-broker-6   Bound    pvc-8531059e-b9ae-4426-991a-a4b80e269b08   20Gi       RWO            standard       <unset>                 32m"
+    }
+   ]
+  }
+ }
+}
