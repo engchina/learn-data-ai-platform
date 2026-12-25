@@ -1,0 +1,164 @@
+{
+ "steps": {
+  "env": {
+   "command": "cat labs/ch35/env.sh\n. labs/ch35/env.sh\nmkdir -p $SHIOSAI_SRC $AIRFLOW_HOME",
+   "exit": 0,
+   "at": "2026-12-26T01:23:42+09:00",
+   "pages": [
+    {
+     "text": "# 第35章と第36章の置き場所と道具。使い方：. labs/ch35/env.sh\nexport SHIOSAI_SRC=${SHIOSAI_SRC:-$HOME/shiosai-src}  # リポジトリの外に置く\nexport AIRFLOW_SRC=$SHIOSAI_SRC/airflow  # Airflow のソース\nexport AIRFLOW_HOME=$SHIOSAI_SRC/home  # テストの DB とログ\nexport UV_PYTHON=3.12\nexport PATH=$SHIOSAI_SRC/tools/bin:$PATH  # 新しい uv と prek\nexport SHIOSAI_PG=postgresql+psycopg2://airflow@localhost:55435/airflow"
+    }
+   ]
+  },
+  "clone": {
+   "command": "git -c advice.detachedHead=false clone -q --depth 1 --branch 3.4.1 \\\n  https://github.com/apache/airflow.git $AIRFLOW_SRC 2>/dev/null\ngit -C $AIRFLOW_SRC describe --tags --match 3.4.1\nwc -l $AIRFLOW_SRC/airflow-core/src/airflow/jobs/scheduler_job_runner.py |\n  cut -d' ' -f1",
+   "exit": 0,
+   "at": "2026-12-26T01:08:39+09:00",
+   "pages": [
+    {
+     "text": "3.4.1\n4685"
+    }
+   ]
+  },
+  "setup": {
+   "command": "sed -n '4,$p' labs/ch35/setup.sh\nlabs/ch35/setup.sh $AIRFLOW_SRC\ndu -sh $AIRFLOW_SRC/.venv | cut -f1",
+   "exit": 0,
+   "at": "2026-12-26T01:23:26+09:00",
+   "pages": [
+    {
+     "text": "if [ ! -x \"$SHIOSAI_SRC/tools/bin/prek\" ]; then\n  # 端末の uv は変えず、ここだけ新しくする\n  uv venv -q \"$SHIOSAI_SRC/tools\"\n  uv pip install -q --python \"$SHIOSAI_SRC/tools\" uv==0.13.13 prek==0.6.0\nfi\ncd \"$1\"\n# 組み立てに Kerberos の開発用の部品が要るものは、入れない\nskip=(gssapi krb5 pykerberos)\npackages=(core providers-postgres\n  shared-secrets-masker shared-module-loading)\n\"$SHIOSAI_SRC/tools/bin/uv\" sync -q --frozen \\\n  \"${packages[@]/#/--package=apache-airflow-}\" \\\n  \"${skip[@]/#/--no-install-package=}\"\n895M"
+    }
+   ]
+  },
+  "test0": {
+   "command": "cd $AIRFLOW_SRC\n.venv/bin/pytest -q airflow-core/tests/unit/jobs/test_scheduler_job.py \\\n  -k \"critical_section or executable_task_instances\" 2>&1 |\n  tail -1 | tr -d =\ncd - >/dev/null",
+   "exit": 0,
+   "at": "2026-12-26T01:09:04+09:00",
+   "pages": [
+    {
+     "text": " 39 passed, 566 deselected, 1 warning in 15.03s"
+    }
+   ]
+  },
+  "trace": {
+   "command": "$AIRFLOW_SRC/.venv/bin/python labs/ch35/trace.py",
+   "exit": 0,
+   "at": "2026-12-26T01:09:12+09:00",
+   "pages": [
+    {
+     "text": "== 実行を作る\ninsert_mapping                                taskinstance.py:1356\n  get_weight                                  priority_strategy.py:70\n  get_weight                                  priority_strategy.py:70\n状態： None\n== スケジューラーの一回り\n_do_scheduling                                scheduler_job_runner.py:2180\n  _start_queued_dagruns                       scheduler_job_runner.py:3186\n  _schedule_all_dag_runs                      scheduler_job_runner.py:3290\n    _schedule_dag_run                         scheduler_job_runner.py:3310\n      update_state                            dagrun.py:1310\n      schedule_tis                            dagrun.py:2687\n  _critical_section_enqueue_task_instances    scheduler_job_runner.py:1319\n    _acquire_pool_capacity                    scheduler_job_runner.py:692\n      slots_stats                             pool.py:185\n    _select_task_instances_to_queue           scheduler_job_runner.py:741\n      _build_schedulable_tis_query            scheduler_job_runner.py:1046\n      _mark_task_instances_queued             scheduler_job_runner.py:1156\n    _enqueue_task_instances_with_queued_state scheduler_job_runner.py:1252\n      queue_workload                          base_executor.py:442\n状態： queued"
+    }
+   ]
+  },
+  "order": {
+   "command": "f=$AIRFLOW_SRC/airflow-core/src/airflow/jobs/scheduler_job_runner.py\nsed -n '1135,1140p;1153p' $f | cut -c13-",
+   "exit": 0,
+   "at": "2026-12-26T01:23:42+09:00",
+   "pages": [
+    {
+     "text": "# Add the order_by columns from the ranked query for sqlite.\n.order_by(\n    -ranked_query.c.priority_weight_for_ordering,\n    ranked_query.c.logical_date_for_ordering,\n    ranked_query.c.region_index_for_ordering,\n)\n.limit(max_tis)"
+    }
+   ]
+  },
+  "plugin": {
+   "command": "sed -n '12,25p' labs/ch35/plugins/shiosai_priority.py",
+   "exit": 0,
+   "at": "2026-12-26T01:09:12+09:00",
+   "pages": [
+    {
+     "text": "def weight_now(normal):\n    now = timezone.utcnow()\n    today = pendulum.instance(now).in_timezone(\"Asia/Tokyo\")\n    due = today.replace(hour=6, minute=0, second=0)\n    return 1000 if due - now <= timedelta(hours=1) else normal\n\n\nclass NearDeadline(PriorityWeightStrategy):\n    def get_weight(self, ti):\n        return weight_now(ti.task.priority_weight)\n\n\nclass ShiosaiPriorityPlugin(AirflowPlugin):\n    name = \"shiosai_priority\""
+    }
+   ]
+  },
+  "compare": {
+   "command": "$AIRFLOW_SRC/.venv/bin/python labs/ch35/compare.py",
+   "exit": 0,
+   "at": "2026-12-26T01:09:19+09:00",
+   "pages": [
+    {
+     "text": "方法                       4:00 に選ぶ        5:10 に選ぶ        使った枠\n何もしない                 やり直し、やり直し やり直し、やり直し 2\n重みをいつも 100 に        集計、やり直し     集計、やり直し     2\n重みの計算を差し替える     やり直し、やり直し やり直し、やり直し 2\ncluster policy で変える    やり直し、やり直し やり直し、やり直し 2\n専用のプールを 1 枠        やり直し、集計     やり直し、集計     1"
+    }
+   ]
+  },
+  "before": {
+   "command": "docker run -d --name shiosai-ch35-db --cpus 2 --memory 2g \\\n  -p 127.0.0.1:55435:5432 -e POSTGRES_USER=airflow \\\n  -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18.7 >/dev/null\nuntil docker exec shiosai-ch35-db pg_isready -q -h localhost; do\n  sleep 1\ndone\npy=$AIRFLOW_SRC/.venv/bin/python\n$py labs/ch35/bench.py load\n$py labs/ch35/bench.py sql > $SHIOSAI_SRC/before.sql\n$py labs/ch35/bench.py measure 0",
+   "exit": 0,
+   "at": "2026-12-26T01:11:01+09:00",
+   "pages": [
+    {
+     "text": "待っているタスク：50,200\n締切の記録：1,020\n秒数    0：中央値 299 ms、95% が 311 ms 以下。選んだのは rerun_orders"
+    }
+   ]
+  },
+  "red": {
+   "command": "patch=$PWD/labs/ch35/deadline-priority.patch\ntest_priority() {\n  .venv/bin/pytest -q airflow-core/tests/unit/jobs/test_scheduler_job.py \\\n    -k deadline_priority 2>&1 |\n    grep -aE '^(FAILED|=.*(passed|failed))' |\n    sed 's/.*TestSchedulerJob:://; s/=//g'\n}\ncd $AIRFLOW_SRC\ngit apply --include='*/tests/*' $patch\ntest_priority",
+   "exit": 0,
+   "at": "2026-12-26T01:11:17+09:00",
+   "pages": [
+    {
+     "text": "test_deadline_priority_window[inside_window]\ntest_deadline_priority_window[already_passed]\ntest_deadline_priority_window_selects_earliest_deadline_first\n 3 failed, 3 passed, 605 deselected, 1 warning in 9.02s"
+    }
+   ]
+  },
+  "green": {
+   "command": "git apply --exclude='*/tests/*' $patch\ngit diff --stat=70 | sed 's/^ *//'\nf=airflow-core/src/airflow/jobs/scheduler_job_runner.py\nsed -n '333,344p' $f\necho ...\nsed -n '1151,1161p' $f | cut -c9-\ntest_priority",
+   "exit": 0,
+   "at": "2026-12-26T01:11:33+09:00",
+   "pages": [
+    {
+     "text": ".../src/airflow/config_templates/config.yml  |  9 +++\n.../src/airflow/jobs/scheduler_job_runner.py | 31 +++++++++-\n.../tests/unit/jobs/test_scheduler_job.py    | 57 ++++++++++++++++++\n3 files changed, 96 insertions(+), 1 deletion(-)\ndef _get_urgent_dag_runs(window: int) -> Subquery:\n    \"\"\"Find running Dag runs due in ``window`` seconds or already late.\"\"\"\n    limit = timezone.utcnow() + timedelta(seconds=window)\n    due = func.min(Deadline.deadline_time).label(\"due\")\n    return (\n        select(DR.dag_id, DR.run_id, due)\n        .join(Deadline, Deadline.dagrun_id == DR.id)\n        .where(DR.state == DagRunState.RUNNING)\n        .where(Deadline.deadline_time <= limit)\n        .group_by(DR.dag_id, DR.run_id)\n        .subquery()\n    )\n...\nif self._deadline_priority_window > 0:\n    # Joining in the ranked query makes PostgreSQL re-sort every task.\n    urgent = _get_urgent_dag_runs(self._deadline_priority_window)\n    same_run = and_(\n        TI.dag_id == urgent.c.dag_id,\n        TI.run_id == urgent.c.run_id,\n    )\n    # Databases disagree on where NULL sorts, so sort on it first.\n    not_urgent = case((urgent.c.due.is_(None), 1), else_=0)\n    selected = selected.join(urgent, same_run, isouter=True)\n    selected = selected.order_by(not_urgent, urgent.c.due)\n 6 passed, 605 deselected, 1 warning in 7.49s"
+    }
+   ]
+  },
+  "regress": {
+   "command": ".venv/bin/pytest -q airflow-core/tests/unit/jobs/test_scheduler_job.py \\\n  2>&1 | tail -1 | tr -d =\ndocker exec shiosai-ch35-db createdb -U airflow test\nAIRFLOW_HOME=$SHIOSAI_SRC/home-pg \\\nAIRFLOW__DATABASE__SQL_ALCHEMY_CONN=${SHIOSAI_PG%/*}/test \\\n  .venv/bin/pytest -q airflow-core/tests/unit/jobs/test_scheduler_job.py \\\n  -k \"critical_section or executable_task_instances or deadline_priority\" \\\n  2>&1 | tail -1 | tr -d =\ncd - >/dev/null",
+   "exit": 0,
+   "at": "2026-12-26T01:13:48+09:00",
+   "pages": [
+    {
+     "text": " 596 passed, 15 skipped, 1 warning in 96.92s (0:01:36) \n 45 passed, 566 deselected, 1 warning in 19.45s"
+    }
+   ]
+  },
+  "patched": {
+   "command": "$py labs/ch35/compare.py --patched",
+   "exit": 0,
+   "at": "2026-12-26T01:13:55+09:00",
+   "pages": [
+    {
+     "text": "方法                       4:00 に選ぶ        5:10 に選ぶ        使った枠\n改造（締切の 60 分前から） やり直し、やり直し 集計、やり直し     2"
+    }
+   ]
+  },
+  "after": {
+   "command": "$py labs/ch35/bench.py sql | cmp - $SHIOSAI_SRC/before.sql && echo 同じ SQL\n$py labs/ch35/bench.py measure 0 3600",
+   "exit": 0,
+   "at": "2026-12-26T01:14:43+09:00",
+   "pages": [
+    {
+     "text": "同じ SQL\n秒数    0：中央値 311 ms、95% が 415 ms 以下。選んだのは rerun_orders\n秒数 3600：中央値 339 ms、95% が 470 ms 以下。選んだのは daily_gmv"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 35",
+   "exit": 0,
+   "at": "2026-12-26T01:15:06+09:00",
+   "pages": [
+    {
+     "text": "OK  ソースの版：3.4.1\nOK  選ぶ順のテスト：8 passed\nOK  4:00 と 5:10 に選ぶもの：やり直し、やり直し 集計、やり直し"
+    }
+   ]
+  },
+  "clean": {
+   "command": "docker rm -f shiosai-ch35-db",
+   "exit": 0,
+   "at": "2026-12-26T01:15:06+09:00",
+   "pages": [
+    {
+     "text": "shiosai-ch35-db"
+    }
+   ]
+  }
+ }
+}

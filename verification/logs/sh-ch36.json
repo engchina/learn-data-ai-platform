@@ -1,0 +1,154 @@
+{
+ "steps": {
+  "main": {
+   "command": ". labs/ch35/env.sh\nexport BOOK=$PWD\nexport BASE=e4607408404ce99b46fd17b99c3185b72bb264ad\ngit -C $AIRFLOW_SRC fetch -q --depth 1 origin $BASE\ngit -C $AIRFLOW_SRC worktree add -q -b evaluate-weight-once \\\n  $SHIOSAI_SRC/airflow-main $BASE\nlabs/ch35/setup.sh $SHIOSAI_SRC/airflow-main\ncd $SHIOSAI_SRC/airflow-main\ngit log -1 --format='%h %cs'\nwc -l contributing-docs/05_pull_requests.rst AGENTS.md | sed '$d'",
+   "exit": 0,
+   "at": "2026-12-26T01:23:38+09:00",
+   "pages": [
+    {
+     "text": "e4607408 2026-12-25\n  604 contributing-docs/05_pull_requests.rst\n  256 AGENTS.md"
+    }
+   ]
+  },
+  "rules": {
+   "command": "sed -n '505,509p' contributing-docs/18_contribution_workflow.rst\ngrep -n 'co-author' AGENTS.md",
+   "exit": 0,
+   "at": "2026-12-26T01:23:38+09:00",
+   "pages": [
+    {
+     "text": "A ``significant`` newsfragment does not have to be a breaking change. Do not add a newsfragment for an\nordinary bug fix, feature, improvement or documentation change, or for internal refactors, CI, tooling and\ntests. For ``chart/``, add a newsfragment only for major or breaking changes.\n\nIf you are unsure, leave it out. A maintainer will ask for one during review if it is needed.\n197:never upstream or `main`. Never list an agent as a commit co-author. Retain the"
+    }
+   ]
+  },
+  "history": {
+   "command": "python3 $BOOK/labs/ch36/history.py 24788 38222 65932 45636 77545",
+   "exit": 0,
+   "at": "2026-12-26T01:23:40+09:00",
+   "pages": [
+    {
+     "text": " 24788 issue 2022-07 閉じた     Make task_instance priority_weight da…\n 38222 PR    2024-03 取込み済み Experimental: Support custom weight_r…\n 65932 PR    2026-04 取込み済み Fix `refresh_from_task` not applied o…\n 45636 issue 2025-01 開いている Tasks are starved due to incorrect sc…\n 77545 PR    2026-11 取込み済み Speed up the scheduler selection quer…"
+    }
+   ]
+  },
+  "twice": {
+   "command": "f=airflow-core/src/airflow/models/taskinstance.py\nsed -n '1549,1560p;1573p' $f\ngrep -n 'self.refresh_from_task(task)' $f\ngrep -n 'self.priority_weight = ' $f",
+   "exit": 0,
+   "at": "2026-12-26T01:23:40+09:00",
+   "pages": [
+    {
+     "text": "        weight_rule = task.weight_rule\n        if not hasattr(weight_rule, \"get_weight\"):\n            weight_rule = validate_and_load_priority_weight_strategy(weight_rule)\n        priority_weight = weight_rule.get_weight(\n            TaskInstance(\n                task=task,\n                run_id=run_id,\n                region_index=region_index,\n                region_id=region_id,\n                dag_version_id=dag_version_id,\n            )\n        )\n            \"priority_weight\": priority_weight,\n1503:        self.refresh_from_task(task)\n1768:        self.priority_weight = weight_rule.get_weight(self)"
+    }
+   ]
+  },
+  "slow": {
+   "command": ".venv/bin/python $BOOK/labs/ch36/bench.py",
+   "exit": 0,
+   "at": "2026-12-26T01:24:11+09:00",
+   "pages": [
+    {
+     "text": "タスク  100 個：0.02 秒\nタスク 1000 個：0.75 秒\nタスク 2000 個：2.15 秒"
+    }
+   ]
+  },
+  "search": {
+   "command": "python3 $BOOK/labs/ch36/history.py --search get_weight insert_mapping\npython3 $BOOK/labs/ch36/history.py --search get_weight twice",
+   "exit": 0,
+   "at": "2026-12-26T01:24:12+09:00",
+   "pages": [
+    {
+     "text": "「get_weight insert_mapping」：1 件\n 64557 PR    2026-03 取込み済み Fix TaskInstance crash with non-seria…\n「get_weight twice」：0 件"
+    }
+   ]
+  },
+  "red": {
+   "command": "unit=airflow-core/tests/unit/models\none=$BOOK/labs/ch36/1-evaluate-once.patch\ngit apply --include='*/tests/*' $one\ngit diff -U0 | grep '^+  ' | tail -2 | cut -c2-\n$BOOK/labs/ch36/test.sh $unit/test_taskinstance.py -k weight_once",
+   "exit": 0,
+   "at": "2026-12-26T01:24:26+09:00",
+   "pages": [
+    {
+     "text": "    assert mapping[\"priority_weight\"] == 7\n    mock_get_weight.assert_called_once()\nE   AssertionError: Expected 'get_weight' to have been called once. \nCalled 2 times.\nFAILED test_insert_mapping_evaluates_priority_weight_once\n1 failed, 493 deselected, 1 warning in 3.53s"
+    }
+   ]
+  },
+  "green": {
+   "command": "git apply --exclude='*/tests/*' $one\ngit diff -U0 -- airflow-core/src | grep '^[-+] '\ngit diff -U0 -- airflow-core/docs | grep '^+[^+]' | cut -c2- | fmt -w 72\n$BOOK/labs/ch36/test.sh $unit/test_taskinstance.py -k weight_once\n.venv/bin/python $BOOK/labs/ch36/bench.py",
+   "exit": 0,
+   "at": "2026-12-26T01:24:57+09:00",
+   "pages": [
+    {
+     "text": "-        weight_rule = task.weight_rule\n-        if not hasattr(weight_rule, \"get_weight\"):\n-            weight_rule = validate_and_load_priority_weight_strategy(weight_rule)\n-        priority_weight = weight_rule.get_weight(\n-            TaskInstance(\n-                task=task,\n-                run_id=run_id,\n-                region_index=region_index,\n-                region_id=region_id,\n-                dag_version_id=dag_version_id,\n-            )\n-        )\n+        # The constructor evaluates the weight rule.\n+        priority_weight = TaskInstance(\n+            task=task,\n+            run_id=run_id,\n+            region_index=region_index,\n+            region_id=region_id,\n+            dag_version_id=dag_version_id,\n+        ).priority_weight\nAirflow calls ``get_weight`` once when it creates the task instance,\nand again when it schedules a retry or when the task instance is\ncleared. The result is stored with the task instance and is not\nupdated while the task waits to be queued, so a strategy that reads\nthe current time does not raise the priority of a task that is\nalready waiting.\n1 passed, 493 deselected, 1 warning in 3.27s \nタスク  100 個：0.01 秒\nタスク 1000 個：0.34 秒\nタスク 2000 個：1.18 秒"
+    }
+   ]
+  },
+  "static": {
+   "command": "git commit -qa -F $BOOK/labs/ch36/commit.txt\ngit show --stat --format='%s' HEAD | sed 's/^ *//' | cut -c1-76\n$BOOK/labs/ch36/static.sh $BASE",
+   "exit": 0,
+   "at": "2026-12-26T01:25:51+09:00",
+   "pages": [
+    {
+     "text": "Evaluate the priority weight once per new task instance\n\n.../priority-weight.rst                              |  4 ++++\nairflow-core/src/airflow/models/taskinstance.py      | 20 ++++++++----------\nairflow-core/tests/unit/models/test_taskinstance.py  | 19 ++++++++++++++++++\n3 files changed, 31 insertions(+), 12 deletions(-)\nprek：通った 63、失敗 0（終了コード 0）\nmypy：Success: no issues found in 2 source files"
+    }
+   ]
+  },
+  "gap": {
+   "command": "two=$BOOK/labs/ch36/2-review.patch\ngit apply --include='*/tests/*' $two\n$BOOK/labs/ch36/test.sh $unit/test_taskinstance.py -k sees_complete",
+   "exit": 0,
+   "at": "2026-12-26T01:26:04+09:00",
+   "pages": [
+    {
+     "text": "E   AssertionError: assert [(False, None, None)] == [(True, 3, \nUU...d5015b54b9'))]\nE   AssertionError: assert [(False, None, None)] == [(True, 3, \nUU...08e7e9bfe8'))]\nFAILED test_weight_rule_sees_complete_task_instance[True]\nFAILED test_weight_rule_sees_complete_task_instance[False]\n2 failed, 494 deselected, 1 warning in 3.61s"
+    }
+   ]
+  },
+  "fixed": {
+   "command": "git apply --exclude='*/tests/*' $two\ngit diff -U0 -- airflow-core/src | grep '^[-+] '\n$BOOK/labs/ch36/test.sh $unit/test_taskinstance.py \\\n  -k \"sees_complete or weight_once\"",
+   "exit": 0,
+   "at": "2026-12-26T01:26:16+09:00",
+   "pages": [
+    {
+     "text": "-        self.refresh_from_task(task)\n-        if TYPE_CHECKING:\n-            assert self.task\n-        self.max_tries = self.task.retries\n+        self.max_tries = task.retries\n+        # Last, so that weight rules and cluster policies see a complete task instance.\n+        self.refresh_from_task(task)\n3 passed, 493 deselected, 1 warning in 3.33s"
+    }
+   ]
+  },
+  "all": {
+   "command": "$BOOK/labs/ch36/test.sh $unit/test_{taskinstance,dagrun,dag}.py \\\n  $unit/test_{mappedoperator,cleartasks}.py",
+   "exit": 0,
+   "at": "2026-12-26T01:29:43+09:00",
+   "pages": [
+    {
+     "text": "1289 passed, 8 skipped, 1 xfailed, 1 warning in 194.64s (0:03:14)"
+    }
+   ]
+  },
+  "commit": {
+   "command": "git commit -qa --amend --no-edit\n$BOOK/labs/ch36/static.sh $BASE\ngit log -1 --format=%B > $SHIOSAI_SRC/message.txt\nprek run check-no-conventional-commit-message --stage commit-msg \\\n  --commit-msg-filename $SHIOSAI_SRC/message.txt |\n  grep Passed | sed 's/\\.\\.\\.\\.*/ … /'\ncat $SHIOSAI_SRC/message.txt",
+   "exit": 0,
+   "at": "2026-12-26T01:32:05+09:00",
+   "pages": [
+    {
+     "text": "prek：通った 63、失敗 0（終了コード 0）\nmypy：Success: no issues found in 2 source files\nCheck commit message is not Conventional Commits style … Passed\nEvaluate the priority weight once per new task instance\n\nWhen the scheduler creates a Dag run, it evaluates the weight rule twice for\nevery task: in the TaskInstance constructor and again for the inserted row.\nThe default rule visits all downstream tasks, so for a Dag with long chains\nthis takes most of the time needed to create the run.\n\nGenerated-by: Claude Code (Opus 5.6)"
+    }
+   ]
+  },
+  "pr": {
+   "command": "cat $BOOK/labs/ch36/pr.md",
+   "exit": 0,
+   "at": "2026-12-26T01:30:52+09:00",
+   "pages": [
+    {
+     "text": "Title: Evaluate the priority weight once per new task instance\n\nCreating a Dag run evaluates the weight rule twice for every task: once in\nthe TaskInstance constructor, and once more in `insert_mapping`. The default\nrule visits all downstream tasks, so long chains are slow to schedule.\n\nCreating one run of a chain of 2,000 tasks took 2.15 s before this change and\n1.18 s after it (SQLite, median of 7).\n\nThe constructor now calls `refresh_from_task` last. Until now, only the\nsecond evaluation could see `ti.id`, `ti.max_tries` and `ti.dag_version_id`,\nso a custom rule that reads them would break without this move. It also makes\nthem visible when a `task_instance_mutation_hook` is set, because task\ninstances are then created one by one.\n\nThe docs now say when `get_weight` is called.\n\nChecked: `test_taskinstance.py`, `test_dagrun.py`, `test_dag.py`,\n`test_mappedoperator.py` and `test_cleartasks.py` on SQLite, static checks.\nNot checked: PostgreSQL, MySQL, Breeze.\n\n##### Was generative AI tooling used to co-author this PR?\n\n- [X] Yes (please specify the tool below)\n\nGenerated-by: Claude Code (Opus 5.6) following [the guidelines](https://github.com/apache/airflow/blob/main/contributing-docs/05_pull_requests.rst#gen-ai-assisted-contributions)"
+    }
+   ]
+  },
+  "check": {
+   "command": "cd $BOOK\n./labctl check 36",
+   "exit": 0,
+   "at": "2026-12-26T01:30:18+09:00",
+   "pages": [
+    {
+     "text": "OK  コミットの数：1\nOK  変えたファイルの数：3\nOK  題：70 字より短い\nOK  共同の著者の行：0\nOK  足したテスト：3 passed\nOK  このコミットがある、リモートのブランチ：0"
+    }
+   ]
+  }
+ }
+}
