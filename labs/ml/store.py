@@ -10,7 +10,9 @@ import torch
 import features as f
 
 BUCKET = "shiosai-ml"
-CODE = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(Path(__file__).parent.glob("*.py")))).hexdigest()[:12]  # プログラムの版
+PROGRAMS = sorted(Path(__file__).parent.glob("*.py"))
+CODE = hashlib.sha256(                               # プログラムの版
+    b"".join(p.read_bytes() for p in PROGRAMS)).hexdigest()[:12]
 FOLDER = f"{BUCKET}/features/{f.VERSION}"            # 特徴量の定義の版ごとに分ける
 
 

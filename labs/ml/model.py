@@ -55,9 +55,13 @@ def epoch(model, optimizer, x, y, config, number, rank=0, world=1):
     return {"train_loss": total / steps, "seconds": time.perf_counter() - started}
 
 
+def points(p, y):
+    """確率と答えから、AUC と損失を計算する"""
+    p = p.numpy().astype("float64")
+    return {"auc": float(roc_auc_score(y, p)), "loss": float(log_loss(y, p))}
+
+
 def score(model, x, y):
-    """AUC と損失。配信と同じ、確率で計算する"""
     model.eval()
     with torch.no_grad():
-        p = torch.sigmoid(model(x)).numpy().astype("float64")
-    return {"auc": float(roc_auc_score(y, p)), "loss": float(log_loss(y, p))}
+        return points(torch.sigmoid(model(x)), y)

@@ -10,4 +10,4 @@ stamp=$(date +%s)
 for pod in $(k get pod -l ray.io/cluster=shiosai-ray -o name); do
   k annotate "$pod" shiosai/deployed="$stamp" --overwrite >/dev/null
 done
-echo "載せたファイル：$(echo "$files" | wc -l)"
+echo "載せました"

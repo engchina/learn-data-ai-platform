@@ -81,7 +81,8 @@ if __name__ == "__main__":
     p.add_argument("--lr", type=float, default=0.0003)
     config = vars(p.parse_args())
     mlflow.set_experiment("sold-next-7d")
-    with mlflow.start_run(run_name=config["name"], tags={"features": f.VERSION, "code": store.CODE}) as run:
+    tags = {"features": f.VERSION, "code": store.CODE}
+    with mlflow.start_run(run_name=config["name"], tags=tags) as run:
         mlflow.log_params(config)
         started = time.perf_counter()
         TorchTrainer(
