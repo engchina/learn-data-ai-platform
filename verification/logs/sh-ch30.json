@@ -1,0 +1,164 @@
+{
+ "steps": {
+  "up": {
+   "command": "grep -E '^(FROM|ADD)' labs/ch30/Dockerfile | awk '{print $1, $NF}' |\n  sed 's|/opt/flink/||'\nlabs/ch30/up.sh",
+   "exit": 0,
+   "at": "2026-12-26T12:48:04+09:00",
+   "pages": [
+    {
+     "text": "FROM tiering\nADD lib/\nADD lib/\nADD lib/\nADD lib/\nADD lib/\nADD lib/\nADD lib/\nADD lib/\nADD opt/\nFROM three\nADD lib/\nADD lib/\nADD lib/\nADD lib/\nADD lib/zz-fluss-lake-iceberg-1.0.0.jar\nsecret/three-catalogs created\nservice/zookeeper created\ndeployment.apps/zookeeper created\nNAME: fluss\nNAMESPACE: streaming\nSTATUS: deployed\nflinkdeployment.flink.apache.org/three created\ndeployment.apps/gateway created\ndeployment \"gateway\" successfully rolled out"
+    }
+   ]
+  },
+  "catalogs": {
+   "command": "python3 labs/ch30/gw.py \"SHOW CATALOGS\"\nlabs/kafka/run.sh kafka-topics --create --topic sales-orders \\\n  --partitions 6 --replication-factor 3",
+   "exit": 0,
+   "at": "2026-12-26T12:48:08+09:00",
+   "pages": [
+    {
+     "text": "catalog name\ncredential\ndefault_catalog\nfluss\npaimon\nshiosai\n（1.1 秒）\nCreated topic sales-orders."
+    }
+   ]
+  },
+  "tables": {
+   "command": "grep -v '^--' labs/ch30/tables.sql\npython3 labs/ch30/gw.py labs/ch30/tables.sql",
+   "exit": 0,
+   "at": "2026-12-26T12:48:14+09:00",
+   "pages": [
+    {
+     "text": "\nCREATE TABLE shiosai.market.orders_now (\n  order_id BIGINT NOT NULL, type STRING, seller_id BIGINT, total_amount BIGINT,\n  event_time TIMESTAMP(6), kafka_time TIMESTAMP(6),\n  PRIMARY KEY (order_id) NOT ENFORCED\n) WITH ('format-version' = '2', 'write.upsert.enabled' = 'true');\n\nCREATE DATABASE IF NOT EXISTS paimon.market;\nCREATE TABLE paimon.market.orders_now (\n  order_id BIGINT NOT NULL, type STRING, seller_id BIGINT, total_amount BIGINT,\n  event_time TIMESTAMP(6), kafka_time TIMESTAMP(6),\n  PRIMARY KEY (order_id) NOT ENFORCED\n) WITH ('bucket' = '4', 'sequence.field' = 'event_time');\n\nCREATE DATABASE IF NOT EXISTS fluss.market;\nCREATE TABLE fluss.market.orders_now_fluss (\n  order_id BIGINT NOT NULL, type STRING, seller_id BIGINT, total_amount BIGINT,\n  event_time TIMESTAMP(6), kafka_time TIMESTAMP(6),\n  PRIMARY KEY (order_id) NOT ENFORCED\n) WITH ('bucket.num' = '4',\n  'table.merge-engine' = 'versioned',\n  'table.merge-engine.versioned.ver-column' = 'event_time');\n済み：CREATE TABLE shiosai.market.orders_now ( order_id BIGINT NOT\n済み：CREATE DATABASE IF NOT EXISTS paimon.market\n済み：CREATE TABLE paimon.market.orders_now ( order_id BIGINT NOT \n済み：CREATE DATABASE IF NOT EXISTS fluss.market\n済み：CREATE TABLE fluss.market.orders_now_fluss ( order_id BIGINT"
+    }
+   ]
+  },
+  "writers": {
+   "command": "cat data/out/medium/order_events/2026-11-2[456].jsonl |\n  labs/kafka/run.sh send.py admin sales-orders order_id | head -1\npython3 labs/ch30/gw.py labs/ch30/writers.sql | grep INSERT\nsleep 60",
+   "exit": 0,
+   "at": "2026-12-26T12:49:33+09:00",
+   "pages": [
+    {
+     "text": "送った 60,961 件、届いた 60,961 件、失敗 0 件（0.6 秒）\n済み：INSERT INTO shiosai.market.orders_now /*+ OPTIONS('write.dis\n済み：INSERT INTO paimon.market.orders_now SELECT * FROM changes\n済み：INSERT INTO fluss.market.orders_now_fluss SELECT * FROM chan"
+    }
+   ]
+  },
+  "live": {
+   "command": "labs/ch30/live.sh 2026-11-27 600 Iceberg Paimon Fluss",
+   "exit": 0,
+   "at": "2026-12-26T12:51:48+09:00",
+   "pages": [
+    {
+     "text": "方式     回数  数字の古さ（中央）  いちばん古い  返るまで（中央）\nIceberg  12    8.1 秒              11.6 秒       1.9 秒\nPaimon   12    6.4 秒              12.9 秒       2.3 秒\nFluss    12    2.4 秒              2.7 秒        2.7 秒\n送った 81,270 件、届いた 81,270 件、失敗 0 件（134.9 秒）"
+    }
+   ]
+  },
+  "states": {
+   "command": "sleep 30\npython3 labs/ch30/gw.py states 2026-11-24 2026-11-27 Iceberg Paimon Fluss",
+   "exit": 0,
+   "at": "2026-12-26T12:52:30+09:00",
+   "pages": [
+    {
+     "text": "         placed  paid    cancelled  合計\n答え     0       64,733  4,029      68,762\nIceberg  1,306   63,431  4,025      68,762\nPaimon   0       64,733  4,029      68,762\nFluss    0       64,733  4,029      68,762"
+    }
+   ]
+  },
+  "fixed": {
+   "command": "grep -A6 '^INSERT' labs/ch30/fixed.sql\npython3 labs/ch30/gw.py labs/ch30/fixed.sql | grep INSERT\nsleep 60\npython3 labs/ch30/gw.py states 2026-11-24 2026-11-27 \"Iceberg（選んでから）\"",
+   "exit": 0,
+   "at": "2026-12-26T12:53:43+09:00",
+   "pages": [
+    {
+     "text": "INSERT INTO shiosai.market.orders_now_fixed\nSELECT order_id, type, seller_id, total_amount, event_time, kafka_time\nFROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY order_id\n        ORDER BY event_time DESC, kafka_offset DESC) AS n FROM changes)\nWHERE n = 1;\n済み：INSERT INTO shiosai.market.orders_now_fixed SELECT order_id,\n                       placed  paid    cancelled  合計\n答え                   0       64,733  4,029      68,762\nIceberg（選んでから）  0       64,733  4,029      68,762"
+    }
+   ]
+  },
+  "files": {
+   "command": "python3 labs/ch30/gw.py files Iceberg Paimon",
+   "exit": 0,
+   "at": "2026-12-26T12:53:49+09:00",
+   "pages": [
+    {
+     "text": "方式     種類      ファイル  大きさ\nIceberg  データ    30        1.5 MB\nIceberg  消すキー  30        0.1 MB\nIceberg  消す位置  30        0.1 MB\nPaimon   データ    15        1.1 MB"
+    }
+   ]
+  },
+  "lookup": {
+   "command": "cat labs/ch30/lookup.sql\npython3 labs/ch30/gw.py labs/ch30/lookup.sql labs/ch30/lookup.sql |\n  grep 秒 | tail -3",
+   "exit": 0,
+   "at": "2026-12-26T12:53:58+09:00",
+   "pages": [
+    {
+     "text": "SET 'execution.runtime-mode' = 'batch';\nSELECT type FROM shiosai.market.orders_now WHERE order_id = 940177;\nSELECT type FROM paimon.market.orders_now WHERE order_id = 940177;\nSELECT type FROM fluss.market.orders_now_fluss WHERE order_id = 940177;\n（1.0 秒）\n（1.3 秒）\n（0.6 秒）"
+    }
+   ]
+  },
+  "tiering": {
+   "command": "grep -v '^--' labs/ch30/tiering.sql\npython3 labs/ch30/gw.py labs/ch30/tiering.sql\nlabs/ch30/tiering.sh\nsleep 120\nlabs/lakehouse/sql.sh \"SELECT type, count(*) AS n\n  FROM market.orders_now_fluss GROUP BY type\"",
+   "exit": 0,
+   "at": "2026-12-26T12:57:14+09:00",
+   "pages": [
+    {
+     "text": "ALTER TABLE fluss.market.orders_now_fluss SET (\n  'table.datalake.enabled' = 'true', 'table.datalake.freshness' = '1min');\n済み：ALTER TABLE fluss.market.orders_now_fluss SET ( 'table.datal\nflinkdeployment.flink.apache.org/tiering created\nflinkdeployment.flink.apache.org/tiering condition met\nJob has been submitted with JobID 4a0801dfb971ca0655f599d9096b68c2\ntype       n\ncancelled  4029\npaid       64733"
+    }
+   ]
+  },
+  "lake": {
+   "command": "labs/ch30/live.sh 2026-11-28 200 Iceberg Paimon Flussのレイク側\nsleep 90\npython3 labs/ch30/gw.py states 2026-11-24 2026-11-28 \\\n  Paimon Flussのレイク側",
+   "exit": 0,
+   "at": "2026-12-26T13:01:13+09:00",
+   "pages": [
+    {
+     "text": "方式             回数  数字の古さ（中央）  いちばん古い  返るまで（中央）\nIceberg          19    7.3 秒              16.9 秒       1.7 秒\nPaimon           19    7.0 秒              12.7 秒       1.7 秒\nFlussのレイク側  19    47.8 秒             85.8 秒       0.9 秒\n送った 26,452 件、届いた 26,452 件、失敗 0 件（131.5 秒）\n                 placed  paid    cancelled  合計\n答え             0       76,713  4,819      81,532\nPaimon           0       76,713  4,819      81,532\nFlussのレイク側  0       76,713  4,819      81,532"
+    }
+   ]
+  },
+  "union": {
+   "command": "python3 labs/ch30/gw.py \"SET 'execution.runtime-mode' = 'batch'\" \\\n  \"SELECT COUNT(kafka_time) FROM fluss.market.orders_now_fluss\" 2>&1 |\n  tail -1 | cut -d: -f2-",
+   "exit": 0,
+   "at": "2026-12-26T13:01:23+09:00",
+   "pages": [
+    {
+     "text": " Caused by: java.lang.UnsupportedOperationException: lake records must instance of sorted view."
+    }
+   ]
+  },
+  "pods": {
+   "command": "kubectl -n streaming get pods --no-headers |\n  grep -vE 'orders-stream|seller-sales|operator' | awk '{print $1}'",
+   "exit": 0,
+   "at": "2026-12-26T13:01:23+09:00",
+   "pages": [
+    {
+     "text": "coordinator-server-0\ngateway-7798c9c765-jls2l\ntablet-server-0\nthree-75c5cd956-wr5j2\nthree-taskmanager-1-1\nthree-taskmanager-1-2\nthree-taskmanager-1-30\ntiering-775649c657-8q9w4\ntiering-taskmanager-1-1\nzookeeper-757c7c76d8-5769c"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 30",
+   "exit": 0,
+   "at": "2026-12-26T13:01:28+09:00",
+   "pages": [
+    {
+     "text": "OK  Paimon：答えと同じ\nOK  Flussのレイク側：答えと同じ"
+    }
+   ]
+  },
+  "down": {
+   "command": "labs/ch30/down.sh | grep -v 済み",
+   "exit": 0,
+   "at": "2026-12-26T13:02:24+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org \"three\" deleted from streaming namespace\nflinkdeployment.flink.apache.org \"tiering\" deleted from streaming namespace\ndeployment.apps \"gateway\" deleted from streaming namespace\nrelease \"fluss\" uninstalled\nservice \"zookeeper\" deleted from streaming namespace\ndeployment.apps \"zookeeper\" deleted from streaming namespace\npersistentvolumeclaim \"data-tablet-server-0\" deleted from streaming namespace\nsecret \"three-catalogs\" deleted from streaming namespace"
+    }
+   ]
+  },
+  "images": {
+   "command": "grep -oE '(AS .*)|[a-z0-9.-]+\\.jar' labs/ch30/Dockerfile",
+   "exit": 0,
+   "at": "2026-12-26T13:05:29+09:00",
+   "pages": [
+    {
+     "text": "AS tiering\nfluss-flink-2.2-1.0.0.jar\nfluss-fs-s3-1.0.0.jar\nfluss-lake-iceberg-1.0.0.jar\niceberg-aws-1.10.1.jar\niceberg-aws-bundle-1.10.1.jar\nfailsafe-3.3.2.jar\nhadoop-client-api-3.4.3.jar\nhadoop-client-runtime-3.4.3.jar\nfluss-flink-tiering-1.0.0.jar\nAS three\npaimon-flink-2.2-2.1.1.jar\npaimon-s3-2.1.1.jar\nfluss-flink-2.2-1.0.0.jar\nfluss-fs-s3-1.0.0.jar\nfluss-lake-iceberg-1.0.0.jar\nzz-fluss-lake-iceberg-1.0.0.jar"
+    }
+   ]
+  }
+ }
+}
