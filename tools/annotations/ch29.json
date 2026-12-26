@@ -1,0 +1,6 @@
+{
+ "ch29/01_autoscaler.png": {"crop": [0, 70, 1568, 575], "boxes": [
+   {"box": [262, 165, 498, 250], "badge": "right"},
+   {"box": [270, 420, 680, 500], "badge": "bottom"},
+   {"box": [1190, 172, 1300, 250], "badge": "right"}]}
+}

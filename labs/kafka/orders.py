@@ -1,11 +1,12 @@
 """注文のイベントを、登録したスキーマの Avro で送り、読む
 
-    orders.py send [-c 名前=値]… < 注文のイベント（JSON）
+    orders.py send [--every 秒] [-c 名前=値]… < 注文のイベント（JSON）
     orders.py read <グループ> [-c 名前=値]…
 """
 import argparse
 import json
 import sys
+import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -19,6 +20,7 @@ from conn import connect
 parser = argparse.ArgumentParser()
 parser.add_argument("mode", choices=["send", "read"])
 parser.add_argument("group", nargs="?", default="orders-check")
+parser.add_argument("--every", type=float, default=0, help="1 件ごとに待つ秒数")
 parser.add_argument("-c", action="append", default=[])
 a = parser.parse_args()
 lines = sys.stdin.readlines() if a.mode == "send" else []      # 先に全部受け取る
@@ -44,8 +46,13 @@ if a.mode == "send":
             except BufferError:
                 producer.poll(0.1)
         producer.poll(0)
-    producer.flush(60)
+        until = time.time() + a.every
+        while (rest := until - time.time()) > 0:      # 待つ間も、届いた知らせを受け取る
+            producer.poll(rest)
+    left = producer.flush(60)
     print("、".join(f"{k} {n:,} 件" for k, n in results.items()))
+    if left or set(results) - {"届いた"}:
+        raise SystemExit(f"届いたと確かめられなかった注文が、{len(lines) - results['届いた']:,} 件あります")
 else:
     decode = AvroDeserializer(registry)
     consumer = Consumer(connect("orders-reader", f"group.id={a.group}", "auto.offset.reset=earliest",
