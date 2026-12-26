@@ -43,6 +43,9 @@
 | 第40章 | 2026年12月26日 | [ch40.md](ch40.md)、`logs/sh-ch40.json` |
 | 第41章 | 2026年12月26日 | [ch41.md](ch41.md)、`logs/sh-ch41.json` |
 | 第42章 | 2026年12月25日 | [ch42.md](ch42.md)、`logs/sh-ch42.json` |
+| 第43章 | 2026年12月26日 | [ch43.md](ch43.md)、`logs/sh-ch43.json` |
+| 第44章 | 2026年12月26日 | [ch44.md](ch44.md)、`logs/sh-ch44.json` |
+| 第47章 | 2026年12月26日 | [ch47.md](ch47.md)、`logs/sh-ch47.json` |
 | 第54章 | 2026年12月25日 | [ch54.md](ch54.md)、`logs/sh-ch54.json` |
 
 環境は [design/03-環境と前提.md](../design/03-環境と前提.md) の 2、版は同じ文書の 1 のとおりです。
