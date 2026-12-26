@@ -25,7 +25,7 @@ def main(out: Path) -> int:
         if old.name != ".git":
             shutil.rmtree(old) if old.is_dir() else old.unlink()
     archive = subprocess.check_output(["git", "archive", "HEAD", *PUBLIC], cwd=ROOT)
-    tarfile.open(fileobj=io.BytesIO(archive)).extractall(out, filter="data")
+    tarfile.open(fileobj=io.BytesIO(archive)).extractall(out)
     for path in PRIVATE:
         shutil.rmtree(out / path)
     labctl = out / "labctl"
