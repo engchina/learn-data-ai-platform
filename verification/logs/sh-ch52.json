@@ -1,0 +1,194 @@
+{
+ "steps": {
+  "rates": {
+   "command": "cat labs/ch52/rates.json",
+   "exit": 0,
+   "at": "2026-12-26T17:57:14+09:00",
+   "pages": [
+    {
+     "text": "{\n  \"cpu_core_hour\": 5.0,\n  \"memory_gb_hour\": 0.7,\n  \"disk_gb_month\": 12.0,\n  \"object_gb_month\": 3.5,\n  \"cross_zone_gb\": 1.5,\n  \"hours_per_month\": 730,\n  \"runs_per_month\": 30\n}"
+    }
+   ]
+  },
+  "owners": {
+   "command": "cat labs/ch52/owners.json",
+   "exit": 0,
+   "at": "2026-12-26T17:57:14+09:00",
+   "pages": [
+    {
+     "text": "{\n  \"jobs\": {\n    \"orders-stream\": \"分析\", \"seller-sales\": \"出品者支援\",\n    \"gmv-live\": \"売場\"\n  },\n  \"namespaces\": {\"shop\": \"売場\", \"ml\": \"機械学習\", \"rag\": \"問い合わせ\"},\n  \"topics\": {\n    \"clicks\": \"分析\", \"clicks-per-minute\": \"分析\",\n    \"sales-by-seller\": \"出品者支援\", \"listings-changes\": \"問い合わせ\",\n    \"orders-live\": \"売場\", \"gmv-live\": \"売場\",\n    \"orders-events\": \"共通\", \"_schemas\": \"共通\"\n  },\n  \"tables\": {\n    \"market.orders\": \"共通\", \"market.listings\": \"共通\",\n    \"market.sellers\": \"共通\", \"internal.users\": \"共通\",\n    \"market.orders_stream\": \"分析\", \"mart.shared_day_category\": \"共通\"\n  },\n  \"buckets\": {\n    \"shiosai-airflow\": \"共通\", \"shiosai-kafka\": \"共通\",\n    \"shiosai-ml\": \"機械学習\"\n  }\n}"
+    }
+   ]
+  },
+  "jobs": {
+   "command": "python3 labs/ch52/jobs.py 2026-11-30 ~/shiosai-cost/jobs.json",
+   "exit": 0,
+   "at": "2026-12-26T17:58:37+09:00",
+   "pages": [
+    {
+     "text": "ジョブ 3、全体で 75 秒\nコア秒  GB 秒  集計の秒  作ったデータセット\n70      96     12        2 本（daily_sales など）\n90      124    21        5 本（shared_day_category など）\n92      126    22        5 本（seller_daily_sales など）\njobs.json に、データセット 12 本の分を書きました"
+    }
+   ]
+  },
+  "setup": {
+   "command": "sed -n '/^kind: ClusterRole$/,/^---/p' labs/ch52/cost.yaml\nlabs/ch52/setup.sh",
+   "exit": 0,
+   "at": "2026-12-26T17:58:53+09:00",
+   "pages": [
+    {
+     "text": "kind: ClusterRole\nmetadata: {name: shiosai-cost}\nrules:\n  - apiGroups: [\"\"]\n    resources: [nodes, pods, persistentvolumeclaims]\n    verbs: [list]\n  - apiGroups: [\"\"]\n    resources: [nodes/stats]              # Pod ごとの使った量\n    verbs: [get]\n  - apiGroups: [flink.apache.org]\n    resources: [flinkdeployments]\n    verbs: [list]\n---\nnamespace/cost created\n利用者 cost：バケットの一覧だけを見られます\ndeployment \"cost\" successfully rolled out"
+    }
+   ]
+  },
+  "total": {
+   "command": "labs/ch52/cost.sh total",
+   "exit": 0,
+   "at": "2026-12-26T18:42:55+09:00",
+   "pages": [
+    {
+     "text": "     計算      保存     通信        合計  （円／月）\n   45,269    716.97     0.00   45,985.78  空き\n   45,509    432.82     1.71   45,944.01  共通\n   28,888    147.43     7.38   29,043.22  部署に割り振れた分\n        0      8.54     0.00        8.54  持ち主がない\n  119,667  1,305.76     9.09  120,981.56  全体"
+    }
+   ]
+  },
+  "parts": {
+   "command": "labs/ch52/cost.sh parts 6",
+   "exit": 0,
+   "at": "2026-12-26T18:42:56+09:00",
+   "pages": [
+    {
+     "text": "     計算      保存     通信        合計  （円／月）\n   15,438     72.00     0.00   15,510.37  共通　kafka\n    9,531     36.00     0.00    9,566.69  共通　lakehouse\n    5,693      0.00     0.00    5,692.61  共通　kube-system\n    4,612     60.00     0.00    4,672.04  共通　airflow\n    3,584    240.00     0.00    3,823.89  共通　monitoring\n    1,927      0.00     0.00    1,927.37  共通　kubeflow-system"
+    }
+   ]
+  },
+  "teams": {
+   "command": "labs/ch52/cost.sh teams",
+   "exit": 0,
+   "at": "2026-12-26T18:42:56+09:00",
+   "pages": [
+    {
+     "text": "     計算      保存     通信        合計  （円／月）\n   45,509    432.82     1.71   45,944.01  共通\n   11,936      0.29     0.10   11,936.83  出品者支援\n    8,812      0.75     7.28    8,820.50  売場\n    7,266      1.19     0.00    7,267.59  分析\n      867     24.43     0.00      891.31  機械学習\n        0    120.70     0.00      120.70  問い合わせ\n        5      0.02     0.00        4.90  営業\n        1      0.02     0.00        0.99  経理\n        0      0.02     0.00        0.41  経営企画"
+    }
+   ]
+  },
+  "metric": {
+   "command": "grep -o 'prometheus.io/scrape: \"true\"' labs/ch52/cost.yaml\npython3 labs/monitoring/ask.py 'sum by (team) (cost_month_yen)' team",
+   "exit": 0,
+   "at": "2026-12-26T18:42:57+09:00",
+   "pages": [
+    {
+     "text": "prometheus.io/scrape: \"true\"\nteam          値\n共通          45,944.013\n出品者支援    11,936.828\n分析          7,267.589\n問い合わせ    120.700\n営業          4.898\n売場          8,820.496\n持ち主がない  8.543\n機械学習      891.309\n空き          45,985.783\n経営企画      0.409\n経理          0.993"
+    }
+   ]
+  },
+  "board": {
+   "command": "python3 labs/monitoring/board.py | grep cost\nkubectl apply -k labs/monitoring | grep -v unchanged\nkubectl -n monitoring rollout status deploy/grafana | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T18:00:00+09:00",
+   "pages": [
+    {
+     "text": "dashboards/cost.json：問い 3、パネル 9\nconfigmap/grafana-dashboards-8fmdfbc8bd created\ndeployment.apps/grafana configured\ndeployment \"grafana\" successfully rolled out"
+    }
+   ]
+  },
+  "requests": {
+   "command": "python3 labs/ch52/requests.py 1 12",
+   "exit": 0,
+   "at": "2026-12-26T18:13:32+09:00",
+   "pages": [
+    {
+     "text": "予約（req）と、使った量の最大（max）。右は、差の金額（円／月）\ncpu req  cpu max  GB req  GB max  cpu yen  GB yen  pod\n1.00     0.02     2.00    0.75    3,566    639     orders-stream-tm-1-3\n1.00     0.05     2.00    0.69    3,481    669     seller-sales-tm-2-1\n1.00     0.05     2.00    0.68    3,467    676     gmv-live-tm-1-2\n1.00     0.05     2.00    0.70    3,479    663     seller-sales-tm-2-3\n0.70     0.07     0.75    0.16    2,316    303     kafka-client-7987749\n0.50     0.03     1.50    0.73    1,734    393     orders-stream-5d56d7\n0.50     0.04     1.50    0.75    1,662    385     seller-sales-6858498\n0.50     0.00     0.12    0.05    1,807    39      jobset-controller-74\n0.50     0.09     1.50    0.94    1,487    287     trino-7556bc79f4-594\n0.30     0.01     0.60    0.11    1,062    251     yunikorn-scheduler-8\n0.25     0.03     0.62    0.38    820      125     marquez-7d5cb6bf47-k\n0.20     0.03     0.50    0.49    618      7       airflow-api-server-6\n全部の差：CPU 35,621 円、メモリー 6,558 円"
+    }
+   ]
+  },
+  "resize": {
+   "command": "labs/ch52/cost.sh datasets 99 | grep orders-stream\nlabs/ch52/resize.sh orders-stream 100m 250m\nsleep 90\nlabs/ch52/cost.sh datasets 99 | grep orders-stream",
+   "exit": 0,
+   "at": "2026-12-26T18:15:14+09:00",
+   "pages": [
+    {
+     "text": "    7,264      0.00     0.00    7,263.50  分析　ジョブ orders-stream\nPOD                              CPU    LIMIT   RESTARTS\norders-stream-5d56d749fb-lbgvf   100m   100m    0\norders-stream-taskmanager-1-3    250m   250m    0\n    3,066      0.00     0.00    3,066.00  分析　ジョブ orders-stream"
+    }
+   ]
+  },
+  "full": {
+   "command": "labs/ch52/catchup.sh fill\nlabs/ch52/catchup.sh run 1 1",
+   "exit": 0,
+   "at": "2026-12-26T18:17:55+09:00",
+   "pages": [
+    {
+     "text": "Created topic clicks-cost.\nCreated topic clicks-cost-per-minute.\n送った 5,024,984 件、届いた 5,024,984 件、失敗 0 件（33.0 秒）\n予約 1、上限 1：5,024,984 件を読み終えるまで 85 秒（起動を含む）"
+    }
+   ]
+  },
+  "small": {
+   "command": "labs/ch52/catchup.sh run 0.25 1\nlabs/ch52/catchup.sh run 0.25 4",
+   "exit": 0,
+   "at": "2026-12-26T18:27:25+09:00",
+   "pages": [
+    {
+     "text": "予約 250m、上限 250m：5,024,984 件を読み終えるまで 396 秒（起動を含む）\n予約 250m、上限 1：5,024,984 件を読み終えるまで 92 秒（起動を含む）"
+    }
+   ]
+  },
+  "restore": {
+   "command": "labs/ch52/resize.sh orders-stream 500m 1\nlabs/ch52/catchup.sh clean",
+   "exit": 0,
+   "at": "2026-12-26T18:27:39+09:00",
+   "pages": [
+    {
+     "text": "POD                              CPU    LIMIT   RESTARTS\norders-stream-5d56d749fb-lbgvf   500m   500m    0\norders-stream-taskmanager-1-3    1      1       0\n消しました"
+    }
+   ]
+  },
+  "share": {
+   "command": "python3 labs/ch52/share.py\nlabs/ch52/drop.sh $(python3 -c 'import json\nfor name in json.load(open(\"labs/airflow/jobs/datasets.json\")):\n    print(\"mart_cost.\" + name)')\nlabs/lakehouse/sql.sh \"DROP NAMESPACE mart_cost\"",
+   "exit": 0,
+   "at": "2026-12-26T18:34:42+09:00",
+   "pages": [
+    {
+     "text": "                別々  まとめた\nSpark のジョブ  11    3\nコア秒          686   217\nGB 秒           943   298\n集計の秒        156   55\n全体の秒        240   67\n円／月          34.1  10.8\n消した表：12"
+    }
+   ]
+  },
+  "versions": {
+   "command": "labs/ch52/versions.sh make 100\nlabs/ch52/cost.sh files market.cost_try\nlabs/ch52/versions.sh clean\nlabs/ch52/versions.sh rows\nlabs/ch52/cost.sh files market.cost_try",
+   "exit": 0,
+   "at": "2026-12-26T18:38:04+09:00",
+   "pages": [
+    {
+     "text": "書き込み 100 回\n   100 個     0.76 MB   0.0026 円／月  データ\n   300 個     6.88 MB   0.0235 円／月  管理の情報\n消したファイル：データ 100、マニフェスト 102、マニフェストの一覧 101\nrows   snapshots\n10000  1\n     1 個     0.07 MB   0.0002 円／月  データ\n     4 個     0.11 MB   0.0004 円／月  管理の情報"
+    }
+   ]
+  },
+  "stream": {
+   "command": "labs/ch52/cost.sh files market.orders_stream\nlabs/ch52/drop.sh market.cost_try",
+   "exit": 0,
+   "at": "2026-12-26T18:38:57+09:00",
+   "pages": [
+    {
+     "text": "   541 個     3.55 MB   0.0121 円／月  データ\n 1,251 個   124.35 MB   0.4250 円／月  管理の情報\n消した表：1"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 52",
+   "exit": 0,
+   "at": "2026-12-26T18:39:01+09:00",
+   "pages": [
+    {
+     "text": "OK  割り振った計算の費用と、計算機の費用の差（円）：0\nOK  割り振れない分の種類：3\nOK  orders-stream の CPU の予約：500m 1\nOK  残った試しのトピック：0\nOK  DAG datasets の形（検査と関係の知らせ）：1"
+    }
+   ]
+  },
+  "datasets": {
+   "command": "labs/ch52/cost.sh datasets 12\nlabs/ch52/cost.sh datasets 99 | grep 持ち主がない > /tmp/nobody\nhead -4 /tmp/nobody; wc -l < /tmp/nobody",
+   "exit": 0,
+   "at": "2026-12-26T18:42:57+09:00",
+   "pages": [
+    {
+     "text": "     計算      保存     通信        合計  （円／月）\n   11,936      0.00     0.00   11,935.50  出品者支援　ジョブ seller-sales\n    7,264      0.00     0.00    7,263.50  売場　ジョブ gmv-live\n    7,264      0.00     0.00    7,263.50  分析　ジョブ orders-stream\n    1,549      0.00     0.00    1,548.97  売場　shop\n      867     24.00     0.00      890.88  機械学習　ml\n        0    120.00     0.00      120.00  問い合わせ　rag\n        0      8.40     0.00        8.40  持ち主がない　止めたジョブの状態\n        0      0.33     4.10        4.43  売場　トピック orders-live\n        0      0.41     3.18        3.59  売場　トピック gmv-live\n        3      0.01     0.00        2.94  営業　mart.daily_sales\n        2      0.07     0.00        2.19  分析　mart.seller_daily_sales\n        1      0.01     0.00        1.13  営業　mart.top_sellers\n        0      8.40     0.00        8.40  持ち主がない　止めたジョブの状態\n        0      0.06     0.00        0.06  持ち主がない　mart_check.seller_daily_sales\n        0      0.05     0.00        0.05  持ち主がない　mart_check.shop_revenue\n        0      0.01     0.00        0.01  持ち主がない　mart_check.daily_gmv\n27"
+    }
+   ]
+  }
+ }
+}

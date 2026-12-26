@@ -52,6 +52,7 @@
 | 第48章 | 2026年12月26日 | [ch48.md](ch48.md)、`logs/sh-ch48.json` |
 | 第49章 | 2026年12月26日 | [ch49.md](ch49.md)、`logs/sh-ch49.json` |
 | 第50章 | 2026年12月26日 | [ch50.md](ch50.md)、`logs/sh-ch50.json` |
+| 第52章 | 2026年12月26日 | [ch52.md](ch52.md)、`logs/sh-ch52.json` |
 | 第53章 | 2026年12月26日 | [ch53.md](ch53.md)、`logs/sh-ch53.json` |
 | 第54章 | 2026年12月25日 | [ch54.md](ch54.md)、`logs/sh-ch54.json` |
 
