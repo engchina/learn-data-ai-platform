@@ -1,0 +1,114 @@
+{
+ "steps": {
+  "code": {
+   "command": "sed -n '/void processElement/,/out.collect/p' \\\n  labs/flink/java/src/main/java/shiosai/stream/ViewHistory.java",
+   "exit": 0,
+   "at": "2026-12-26T10:40:35+09:00",
+   "pages": [
+    {
+     "text": "    public void processElement(Click click, Context ctx, Collector<Integer> out) throws Exception {\n        Seen s = seen.get(click.listingId);\n        if (s == null) {\n            s = new Seen();\n        }\n        s.times++;\n        s.last = ctx.timestamp();\n        s.eventId = click.eventId;\n        seen.put(click.listingId, s);\n        out.collect(s.times);"
+    }
+   ]
+  },
+  "heap": {
+   "command": "labs/ch27/run.sh 0\npython3 labs/ch27/watch.py read 5024984",
+   "exit": 0,
+   "at": "2026-12-26T10:43:32+09:00",
+   "pages": [
+    {
+     "text": "動き始めました：休み 0 ミリ秒 \n5,024,984 件を 122 秒で読んだ（1 秒に 30,452 件）\n  ヒープ 427 / 433 MB、管理メモリー 461 MB、ごみ集めの時間 106.1 秒"
+    }
+   ]
+  },
+  "heap0": {
+   "command": "labs/ch27/run.sh 0 taskmanager.memory.managed.size=0\npython3 labs/ch27/watch.py read 5024984",
+   "exit": 0,
+   "at": "2026-12-26T10:44:49+09:00",
+   "pages": [
+    {
+     "text": "動き始めました：休み 0 ミリ秒 taskmanager.memory.managed.size=0\n5,024,984 件を 20 秒で読んだ（1 秒に 189,561 件）\n  ヒープ 572 / 880 MB、管理メモリー 0 MB、ごみ集めの時間 6.3 秒"
+    }
+   ]
+  },
+  "rocks": {
+   "command": "labs/ch27/run.sh 0 state.backend.type=rocksdb\npython3 labs/ch27/watch.py read 5024984",
+   "exit": 0,
+   "at": "2026-12-26T10:46:34+09:00",
+   "pages": [
+    {
+     "text": "動き始めました：休み 0 ミリ秒 state.backend.type=rocksdb\n5,024,984 件を 51 秒で読んだ（1 秒に 79,967 件）\n  ヒープ 135 / 433 MB、管理メモリー 461 MB、ごみ集めの時間 0.8 秒"
+    }
+   ]
+  },
+  "memory": {
+   "command": "metrics=\"state.backend.rocksdb.metrics.block-cache-hit=true\n  state.backend.rocksdb.metrics.block-cache-miss=true\n  state.backend.rocksdb.metrics.bytes-written=true\n  state.backend.rocksdb.metrics.compaction-write-bytes=true\n  state.backend.rocksdb.metrics.live-sst-files-size=true\n  state.backend.rocksdb.metrics.stall-micros=true\"\nfor size in 32m 448m; do\n  labs/ch27/run.sh 0 state.backend.type=rocksdb \\\n    taskmanager.memory.managed.size=$size $metrics | cut -c1-60\n  python3 labs/ch27/watch.py read 5024984\n  python3 labs/ch27/watch.py rocksdb\ndone",
+   "exit": 0,
+   "at": "2026-12-26T11:15:44+09:00",
+   "pages": [
+    {
+     "text": "動き始めました：休み 0 ミリ秒 state.backend.type=rocksdb taskmanager.memo\n5,024,984 件を 334 秒で読んだ（1 秒に 14,244 件）\n  ヒープ 214 / 849 MB、管理メモリー 32 MB、ごみ集めの時間 0.5 秒\n  キャッシュの当たり 80.2%（8,315,614 回のうち）\n  書いた 286 MB、圧縮で書き直した 287 MB、いまのファイル 52 MB\n  書き込みを待たせた 0.0 秒\n動き始めました：休み 0 ミリ秒 state.backend.type=rocksdb taskmanager.memo\n5,024,984 件を 41 秒で読んだ（1 秒に 104,657 件）\n  ヒープ 50 / 447 MB、管理メモリー 448 MB、ごみ集めの時間 0.7 秒\n  キャッシュの当たり 99.0%（3,926,766 回のうち）\n  書いた 287 MB、圧縮で書き直した 37 MB、いまのファイル 48 MB\n  書き込みを待たせた 0.0 秒"
+    }
+   ]
+  },
+  "full": {
+   "command": "python3 labs/ch27/watch.py state",
+   "exit": 0,
+   "at": "2026-12-26T11:15:48+09:00",
+   "pages": [
+    {
+     "text": "#1　状態    55.8 MB、送った分    55.8 MB、  1.9 秒"
+    }
+   ]
+  },
+  "incremental": {
+   "command": "labs/ch27/run.sh 0 state.backend.type=rocksdb \\\n  execution.checkpointing.incremental=true \\\n  execution.checkpointing.interval=20s\npython3 labs/ch27/watch.py history 5\nlabs/kafka/run.sh send.py admin clicks-history event_id \\\n  < data/out/medium/clicks/2026-11-30.jsonl | head -1\npython3 labs/ch27/watch.py history 2",
+   "exit": 0,
+   "at": "2026-12-26T11:19:03+09:00",
+   "pages": [
+    {
+     "text": "動き始めました：休み 0 ミリ秒 state.backend.type=rocksdb execution.checkpointing.incremental=true execution.checkpointing.interval=20s\n#2　状態    38.8 MB、送った分    32.0 MB、  0.7 秒\n#3　状態    56.5 MB、送った分    55.3 MB、  0.6 秒\n#4　状態    53.8 MB、送った分    53.8 MB、  0.7 秒\n#5　状態    53.8 MB、送った分     0.0 MB、  0.1 秒\n#6　状態    53.8 MB、送った分     0.0 MB、  0.1 秒\n送った 49,362 件、届いた 49,362 件、失敗 0 件（0.6 秒）\n#7　状態    54.4 MB、送った分     0.7 MB、  0.1 秒\n#8　状態    54.4 MB、送った分     0.0 MB、  0.1 秒"
+    }
+   ]
+  },
+  "aligned": {
+   "command": "labs/ch27/run.sh 1 state.backend.type=rocksdb \\\n  execution.checkpointing.incremental=true \\\n  execution.checkpointing.interval=10s\npython3 labs/ch27/watch.py history 4",
+   "exit": 0,
+   "at": "2026-12-26T11:24:27+09:00",
+   "pages": [
+    {
+     "text": "動き始めました：休み 1 ミリ秒 state.backend.type=rocksdb execution.checkpointing.incremental=true execution.checkpointing.interval=10s\n#1　状態     0.2 MB、送った分     0.2 MB、  5.8 秒\n#2　状態     0.3 MB、送った分     0.1 MB、  5.3 秒\n#3　状態     0.4 MB、送った分     0.1 MB、  5.2 秒\n#4　状態     0.6 MB、送った分     0.1 MB、  5.6 秒"
+    }
+   ]
+  },
+  "unaligned": {
+   "command": "labs/ch27/run.sh 1 state.backend.type=rocksdb \\\n  execution.checkpointing.incremental=true \\\n  execution.checkpointing.interval=10s \\\n  execution.checkpointing.unaligned.enabled=true\npython3 labs/ch27/watch.py history 4",
+   "exit": 0,
+   "at": "2026-12-26T11:33:03+09:00",
+   "pages": [
+    {
+     "text": "動き始めました：休み 1 ミリ秒 state.backend.type=rocksdb execution.checkpointing.incremental=true execution.checkpointing.interval=10s execution.checkpointing.unaligned.enabled=true\n#3　状態     0.5 MB、送った分     0.4 MB、  0.2 秒（整列しない）\n#4　状態     0.7 MB、送った分     0.4 MB、  0.2 秒（整列しない）\n#5　状態     0.8 MB、送った分     0.8 MB、  0.2 秒（整列しない）\n#6　状態     0.9 MB、送った分     0.4 MB、  0.2 秒（整列しない）"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 27",
+   "exit": 0,
+   "at": "2026-12-26T11:33:13+09:00",
+   "pages": [
+    {
+     "text": "OK  ジョブの状態：RUNNING\n    #7　状態     1.0 MB、送った分     0.4 MB、  0.2 秒（整列しない）\nOK  整列しないチェックポイント：取れた"
+    }
+   ]
+  },
+  "clean": {
+   "command": "kubectl -n streaming delete flinkdeployment view-history --timeout=2m\nkubectl -n streaming delete configmap view-history-sql\nlabs/kafka/run.sh kafka-topics --delete --topic clicks-history",
+   "exit": 0,
+   "at": "2026-12-26T11:33:19+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org \"view-history\" deleted from streaming namespace\nconfigmap \"view-history-sql\" deleted from streaming namespace"
+    }
+   ]
+  }
+ }
+}
