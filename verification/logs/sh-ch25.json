@@ -1,0 +1,154 @@
+{
+ "steps": {
+  "operator": {
+   "command": "kubectl create namespace streaming\ncat labs/flink/operator-values.yaml\nrepo=https://downloads.apache.org/flink\nhelm -n streaming install flink-operator flink-kubernetes-operator \\\n  --repo $repo/flink-kubernetes-operator-1.16.1/ --version 1.16.1 \\\n  -f labs/flink/operator-values.yaml --wait --timeout 5m | grep STATUS\nkubectl -n streaming get pods\nkubectl get crd -o name | grep flink",
+   "exit": 0,
+   "at": "2026-12-26T08:55:16+09:00",
+   "pages": [
+    {
+     "text": "namespace/streaming created\n# 第25章：Flink Kubernetes Operator。名前空間 streaming だけを見る\nwatchNamespaces: [streaming]\n# 入口で書き方を調べる係（webhook）は、証明書の仕組み（cert-manager）が要るので使わない\n# 書き方の誤りは、適用した後に、オペレーターの記録と status で分かる\nwebhook: {create: false}\noperatorPod:\n  resources:\n    requests: {cpu: 200m, memory: 512Mi}\n    limits: {memory: 1Gi}\nSTATUS: deployed\nNAME                                         READY   STATUS    RESTARTS   AGE\nflink-kubernetes-operator-7b96d8796c-tdmwt   1/1     Running   0          11s\ncustomresourcedefinition.apiextensions.k8s.io/flinkbluegreendeployments.flink.apache.org\ncustomresourcedefinition.apiextensions.k8s.io/flinkdeployments.flink.apache.org\ncustomresourcedefinition.apiextensions.k8s.io/flinksessionjobs.flink.apache.org\ncustomresourcedefinition.apiextensions.k8s.io/flinkstatesnapshots.flink.apache.org"
+    }
+   ]
+  },
+  "image": {
+   "command": "grep -v '^#' labs/flink/Dockerfile\ndocker build -q -t shiosai-flink:2.2.2 labs/flink | cut -c1-6\nkind load docker-image shiosai-flink:2.2.2 --name shiosai-a 2>&1 |\n  tail -1 | cut -c1-50",
+   "exit": 0,
+   "at": "2026-12-26T08:55:18+09:00",
+   "pages": [
+    {
+     "text": "FROM flink:2.2.2-scala_2.12-java17\nARG maven=https://repo1.maven.org/maven2/org/apache\nADD --chown=flink:flink ${maven}/flink/flink-sql-connector-kafka/5.1.0-2.2/flink-sql-connector-kafka-5.1.0-2.2.jar /opt/flink/lib/\nADD --chown=flink:flink ${maven}/flink/flink-sql-avro-confluent-registry/2.2.2/flink-sql-avro-confluent-registry-2.2.2.jar /opt/flink/lib/\nRUN mkdir /opt/flink/plugins/s3 && cp /opt/flink/opt/flink-s3-fs-hadoop-2.2.2.jar /opt/flink/plugins/s3/ \\\n && chown -R flink:flink /opt/flink/plugins/s3\nsha256\nImage: \"shiosai-flink:2.2.2\" with ID \"sha256:3730b"
+    }
+   ]
+  },
+  "access": {
+   "command": "sed -n '/acls:/,/^---/p' labs/flink/kafka.yaml\nkubectl -n kafka apply -f labs/flink/kafka.yaml\nkubectl -n kafka wait kafkauser/flink kafkatopic/clicks-per-minute \\\n  --for=condition=Ready --timeout=2m\nuv run -q --python 3.12 --with botocore \\\n  labs/lakehouse/storage.py shiosai-flink flink\nlabs/lakehouse/copy-secret.sh rustfs-flink streaming\nlabs/lakehouse/copy-secret.sh flink streaming kafka",
+   "exit": 0,
+   "at": "2026-12-26T08:55:20+09:00",
+   "pages": [
+    {
+     "text": "    acls:\n      - resource: {type: topic, name: clicks, patternType: prefix}\n        operations: [Describe, Read, Write]\n      - resource: {type: topic, name: orders-events, patternType: literal}\n        operations: [Describe, Read]\n      - resource: {type: group, name: flink-, patternType: prefix}\n        operations: [Read]\n---\nkafkauser.kafka.strimzi.io/flink created\nkafkatopic.kafka.strimzi.io/clicks-per-minute created\nkafkauser.kafka.strimzi.io/flink condition met\nkafkatopic.kafka.strimzi.io/clicks-per-minute condition met\nバケット shiosai-flink：あります\n利用者 flink：shiosai-flink だけを使えます。キーは Secret の rustfs-flink\nsecret/rustfs-flink created\nsecret/flink created"
+    }
+   ]
+  },
+  "sql": {
+   "command": "sed -n '/^CREATE TEMPORARY TABLE clicks (/,/^  .properties.group/p;\n  /^INSERT/,$p' labs/flink/clicks-per-minute.sql",
+   "exit": 0,
+   "at": "2026-12-26T08:55:20+09:00",
+   "pages": [
+    {
+     "text": "CREATE TEMPORARY TABLE clicks (\n  event_id STRING, type STRING, user_id BIGINT, listing_id BIGINT,\n  event_time TIMESTAMP(3)\n) WITH (\n  'connector' = 'kafka',\n  'topic' = 'clicks',\n  'properties.bootstrap.servers' = 'shiosai-kafka-kafka-bootstrap.kafka:9092',\n  'properties.group.id' = 'flink-clicks-per-minute',\nINSERT INTO clicks_per_minute\nSELECT DATE_FORMAT(event_time, 'yyyy-MM-dd HH:mm'),\n       COUNT(*), COUNT(DISTINCT user_id)\nFROM clicks\nGROUP BY DATE_FORMAT(event_time, 'yyyy-MM-dd HH:mm');"
+    }
+   ]
+  },
+  "password": {
+   "command": "grep -m1 jaas labs/flink/clicks-per-minute.sql | fold -w 72\ngrep -m2 providers labs/flink/clicks-per-minute.sql | fold -w 72",
+   "exit": 0,
+   "at": "2026-12-26T08:55:20+09:00",
+   "pages": [
+    {
+     "text": "  'properties.sasl.jaas.config' = 'org.apache.flink.kafka.shaded.org.apa\nche.kafka.common.security.scram.ScramLoginModule required username=\"flin\nk\" password=\"${directory:/users/flink:password}\";',\n  'properties.config.providers' = 'directory',\n  'properties.config.providers.directory.class' = 'org.apache.flink.kafk\na.shaded.org.apache.kafka.common.config.provider.DirectoryConfigProvider\n',"
+    }
+   ]
+  },
+  "yaml": {
+   "command": "sed -n '/^spec/,/^  podTemplate/p' labs/flink/clicks-per-minute.yaml |\n  sed '$d'",
+   "exit": 0,
+   "at": "2026-12-26T08:55:20+09:00",
+   "pages": [
+    {
+     "text": "spec:\n  image: shiosai-flink:2.2.2\n  flinkVersion: v2_2\n  serviceAccount: flink\n  job:\n    # Flink に入っている、SQL のファイルを動かすプログラム\n    jarURI: local:///opt/flink/opt/flink-sql-gateway-2.2.2.jar\n    entryClass: org.apache.flink.table.runtime.application.SqlDriver\n    args: [--scriptUri, file:///sql/clicks-per-minute.sql]\n    parallelism: 1\n    upgradeMode: savepoint          # 変えるときは、途中の数を保存してから入れ替える\n  flinkConfiguration:\n    taskmanager.numberOfTaskSlots: \"2\"\n    execution.checkpointing.interval: 30s\n    execution.checkpointing.dir: s3://shiosai-flink/checkpoints\n    execution.checkpointing.savepoint-dir: s3://shiosai-flink/savepoints\n    s3.endpoint: http://rustfs-svc.lakehouse:9000\n    s3.path.style.access: \"true\"\n    metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory\n    metrics.reporter.prom.port: \"9249\"\n  jobManager:\n    resource: {cpu: 0.5, memory: 1536m}\n  taskManager:\n    resource: {cpu: 1, memory: 2048m}"
+    }
+   ]
+  },
+  "apply": {
+   "command": "labs/flink/apply.sh\nkubectl -n streaming get flinkdeployment,pods",
+   "exit": 0,
+   "at": "2026-12-26T09:40:57+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org/clicks-per-minute created\nflinkdeployment.flink.apache.org/clicks-per-minute condition met\nNAME                                                 JOB STATUS   LIFECYCLE STATE\nflinkdeployment.flink.apache.org/clicks-per-minute   RUNNING      STABLE\n\nNAME                                             READY   STATUS    RESTARTS   AGE\npod/clicks-per-minute-567bc77fb7-rdkfl           1/1     Running   0          62s\npod/clicks-per-minute-taskmanager-1-1            1/1     Running   0          19s\npod/flink-kubernetes-operator-7b96d8796c-tdmwt   1/1     Running   0          45m"
+    }
+   ]
+  },
+  "result": {
+   "command": "sleep 30\nlabs/flink/result.sh",
+   "exit": 0,
+   "at": "2026-12-26T09:41:41+09:00",
+   "pages": [
+    {
+     "text": "トピックの行 64,184、分の種類 1,440、クリックの合計 64,184\n元のファイル：分の種類 1,440、クリックの合計 64,184\n1 分ごとに、クリックの数と人の数を比べて、すべて同じ"
+    }
+   ]
+  },
+  "fill": {
+   "command": "for t in clicks-load clicks-load-per-minute; do\n  labs/kafka/run.sh kafka-topics --create --topic $t \\\n    --partitions 12 --replication-factor 3\ndone\nfor n in 1 2; do\n  for i in 1 2 3 4; do cat data/out/medium/clicks/*.jsonl; done |\n    labs/kafka/run.sh send.py admin clicks-load event_id \\\n      -c compression.type=zstd | head -1 &\ndone\nwait",
+   "exit": 0,
+   "at": "2026-12-26T09:45:04+09:00",
+   "pages": [
+    {
+     "text": "Created topic clicks-load.\nCreated topic clicks-load-per-minute.\n送った 20,099,936 件、届いた 20,099,936 件、失敗 0 件（196.2 秒）\n送った 20,099,936 件、届いた 20,099,936 件、失敗 0 件（197.4 秒）"
+    }
+   ]
+  },
+  "one": {
+   "command": "labs/flink/apply.sh load 1 1\nsleep 60\npython3 labs/flink/job.py clicks-load busy 20",
+   "exit": 0,
+   "at": "2026-12-26T09:47:39+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org/clicks-load created\nflinkdeployment.flink.apache.org/clicks-load condition met\nclicks … Calc（並列度 1）\n  忙しい  84%、最も忙しい担当  84%、詰まって待つ  11%、1 秒に 81,659 件\nGroupAggregate … clicks_per_minute（並列度 1）\n  忙しい  98%、最も忙しい担当  98%、詰まって待つ   0%、1 秒に 81,642 件"
+    }
+   ]
+  },
+  "slots": {
+   "command": "labs/flink/apply.sh load 2 2\nsleep 60\npython3 labs/flink/job.py clicks-load busy 20\nkubectl -n streaming exec clicks-load-taskmanager-1-1 -- \\\n  grep -E 'nr_periods|nr_throttled' /sys/fs/cgroup/cpu.stat",
+   "exit": 0,
+   "at": "2026-12-26T09:50:25+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org/clicks-load created\nflinkdeployment.flink.apache.org/clicks-load condition met\nclicks … Calc（並列度 2）\n  忙しい  81%、最も忙しい担当  83%、詰まって待つ  11%、1 秒に 74,093 件\nGroupAggregate … clicks_per_minute（並列度 2）\n  忙しい  98%、最も忙しい担当  99%、詰まって待つ   0%、1 秒に 74,326 件\nnr_periods 1179\nnr_throttled 1155"
+    }
+   ]
+  },
+  "more": {
+   "command": "for n in 2 4; do\n  labs/flink/apply.sh load $n 1 | tail -1\n  sleep 60\n  python3 labs/flink/job.py clicks-load busy 20\ndone",
+   "exit": 0,
+   "at": "2026-12-26T09:55:51+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org/clicks-load condition met\nclicks … Calc（並列度 2）\n  忙しい  70%、最も忙しい担当  80%、詰まって待つ  26%、1 秒に 175,630 件\nGroupAggregate … clicks_per_minute（並列度 2）\n  忙しい  85%、最も忙しい担当  97%、詰まって待つ   0%、1 秒に 176,175 件\nflinkdeployment.flink.apache.org/clicks-load condition met\nclicks … Calc（並列度 4）\n  忙しい  55%、最も忙しい担当  84%、詰まって待つ  42%、1 秒に 253,220 件\nGroupAggregate … clicks_per_minute（並列度 4）\n  忙しい  64%、最も忙しい担当 100%、詰まって待つ   0%、1 秒に 254,323 件"
+    }
+   ]
+  },
+  "scale": {
+   "command": "kubectl -n streaming patch flinkdeployment clicks-per-minute \\\n  --type merge -p '{\"spec\": {\"job\": {\"parallelism\": 2}}}'\nsleep 15\nkubectl -n streaming wait flinkdeployment/clicks-per-minute \\\n  --for=jsonpath='{.status.jobStatus.state}'=RUNNING --timeout=5m\nsleep 30\nkubectl -n streaming get flinkdeployment clicks-per-minute -o json |\n  python3 -c 'import json, sys\ns = json.load(sys.stdin)[\"status\"][\"jobStatus\"]\nprint(s[\"state\"], s[\"upgradeSavepointPath\"].split(\"/savepoints\")[0],\n      \"/savepoints/…\")'\nlabs/flink/result.sh",
+   "exit": 0,
+   "at": "2026-12-26T09:57:54+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org/clicks-per-minute patched\nflinkdeployment.flink.apache.org/clicks-per-minute condition met\nRUNNING s3://shiosai-flink /savepoints/…\nトピックの行 64,184、分の種類 1,440、クリックの合計 64,184\n元のファイル：分の種類 1,440、クリックの合計 64,184\n1 分ごとに、クリックの数と人の数を比べて、すべて同じ"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 25",
+   "exit": 0,
+   "at": "2026-12-26T09:58:09+09:00",
+   "pages": [
+    {
+     "text": "OK  オペレーター：1\nOK  ジョブの状態と並列度：RUNNING 2\nOK  結果：1 分ごとに、クリックの数と人の数を比べて、すべて同じ"
+    }
+   ]
+  },
+  "clean": {
+   "command": "kubectl -n streaming delete flinkdeployment \\\n  clicks-load clicks-per-minute --timeout=3m\nkubectl -n streaming delete configmap clicks-load-sql\nlabs/kafka/run.sh kafka-topics --delete --topic 'clicks-load.*'\nkubectl -n streaming get pods",
+   "exit": 0,
+   "at": "2026-12-26T09:58:16+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org \"clicks-load\" deleted from streaming namespace\nflinkdeployment.flink.apache.org \"clicks-per-minute\" deleted from streaming namespace\nconfigmap \"clicks-load-sql\" deleted from streaming namespace\nNAME                                         READY   STATUS    RESTARTS   AGE\nflink-kubernetes-operator-7b96d8796c-tdmwt   1/1     Running   0          63m\norders-stream-5d56d749fb-wj7rv               1/1     Running   0          13m"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "ch25/01_flink-job.png": {"boxes": [
+   {"box": [600, 512, 1252, 733], "badge": "left"},
+   {"box": [309, 853, 1541, 972], "badge": "left"}]},
+ "ch25/02_backpressure.png": {"boxes": [
+   {"box": [905, 512, 1154, 733], "badge": "right"},
+   {"box": [503, 536, 753, 709], "badge": "left"}]}
+}
