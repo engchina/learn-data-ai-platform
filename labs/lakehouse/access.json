@@ -9,5 +9,5 @@
                  "TABLE_READ_PROPERTIES", "TABLE_READ_DATA"]
     }
   },
-  "users": {"spark": "writer", "viewer": "reader"}
+  "users": {"spark": "writer", "viewer": "reader", "flink": "writer"}
 }
