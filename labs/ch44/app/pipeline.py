@@ -19,7 +19,7 @@ import model as m
 import store
 
 MODEL = "sold-next-7d"                      # 登録する名前
-RULES = [                                   # 名前、条件、理由
+RULES = [                    # new は新しいモデル、now はいまのモデルの点
     ("test の AUC が 0.720 以上",
      lambda new, now: new["test_auc"] >= 0.720),
     ("test の損失が 0.610 以下",
@@ -59,13 +59,19 @@ def check(args):
 def run_of(key):
     """名前から、いちばん新しい実行を探す"""
     where = client.get_experiment_by_name(MODEL).experiment_id
-    return client.search_runs([where], f"tags.key = '{key}'", order_by=["start_time DESC"], max_results=1)[0]
+    found = client.search_runs([where], f"tags.key = '{key}'", order_by=["start_time DESC"], max_results=1)[0]
+    return client.get_run(found.info.run_id)
+
+
+def model_of(run):
+    """その実行が残したモデルの番号"""
+    return run.outputs.model_outputs[0].model_id
 
 
 def evaluate(args):
     """登録されるファイルそのものを読み込んで、点を付ける"""
     run = run_of(args.key)
-    scorer = mlflow.pytorch.load_model(f"runs:/{run.info.run_id}/model")
+    scorer = mlflow.pytorch.load_model(f"models:/{model_of(run)}")
     for split in ("test", "sale"):
         x, y = store.load(split, args.data)
         with torch.no_grad():
@@ -106,9 +112,8 @@ def register(args):
     if done := client.search_model_versions(f"run_id = '{run.info.run_id}'"):
         print(f"もう登録してあります（版 {done[0].version}）")          # やり直しても、版を増やさない
         return
-    model_id = run.outputs.model_outputs[0].model_id
     made = client.create_model_version(
-        MODEL, f"models:/{model_id}", run.info.run_id, model_id=model_id,
+        MODEL, f"models:/{model_of(run)}", run.info.run_id, model_id=model_of(run),
         tags={k: run.data.tags[k] for k in ("key", "features", "code")})
     alias = "challenger" if now else "champion"
     client.set_registered_model_alias(MODEL, alias, made.version)

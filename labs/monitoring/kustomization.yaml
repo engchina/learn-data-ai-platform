@@ -8,4 +8,4 @@ configMapGenerator:
   - name: grafana-provisioning
     files: [datasource.yml, dashboards.yml]
   - name: grafana-dashboards
-    files: [dashboards/airflow.json, dashboards/kafka.json, dashboards/metrics.json, dashboards/platform.json]
+    files: [dashboards/airflow.json, dashboards/kafka.json, dashboards/metrics.json, dashboards/models.json, dashboards/platform.json]

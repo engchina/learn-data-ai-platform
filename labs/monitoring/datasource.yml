@@ -6,3 +6,8 @@ datasources:
     uid: metrics-api
     type: yesoreyeram-infinity-datasource
     jsonData: {allowedHosts: ["http://metrics-api.lakehouse:8000"]}
+  # モデルの監視（第47章）
+  - name: モデル
+    uid: ranker
+    type: yesoreyeram-infinity-datasource
+    jsonData: {allowedHosts: ["http://ranker.ml:8000"]}

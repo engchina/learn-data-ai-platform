@@ -27,11 +27,14 @@ spec:
                       image: shiosai-ml:1
                       volumeMounts: [{name: code, mountPath: /app}]
                       env:
-                        - {name: MLFLOW_TRACKING_URI, value: "http://mlflow:5000"}
+                        - name: MLFLOW_TRACKING_URI
+                          value: http://mlflow:5000
                         - name: S3_ACCESS
-                          valueFrom: {secretKeyRef: {name: rustfs-mlops, key: access}}
+                          valueFrom:
+                            secretKeyRef: {name: rustfs-mlops, key: access}
                         - name: S3_SECRET
-                          valueFrom: {secretKeyRef: {name: rustfs-mlops, key: secret}}
+                          valueFrom:
+                            secretKeyRef: {name: rustfs-mlops, key: secret}
                       resources:
                         requests: {cpu: "1", memory: 1Gi}
                         limits: {cpu: "1", memory: 1536Mi}

@@ -7,10 +7,11 @@ from airflow.providers.cncf.kubernetes.operators.pod import (
     KubernetesPodOperator)
 from airflow.sdk import DAG, Param, task
 from kubernetes.client import (
-    V1ConfigMapVolumeSource, V1EnvVar, V1EnvVarSource, V1ResourceRequirements,
-    V1SecretKeySelector, V1Volume, V1VolumeMount)
+    V1ConfigMapVolumeSource, V1EnvVar, V1EnvVarSource,
+    V1ResourceRequirements, V1SecretKeySelector, V1Volume, V1VolumeMount)
 
 SPACE = "ml"
+MLFLOW = "http://mlflow:5000"
 KIND = {"group": "trainer.kubeflow.org", "version": "v1alpha1",
         "namespace": SPACE, "plural": "trainjobs"}
 KEY = "{{ run_id }}"          # 実行の名前。どのタスクも、これで記録を探す
@@ -29,7 +30,7 @@ def program(step, *args, **kwargs):
         image="shiosai-ml:1", in_cluster=True,
         cmds=["python", "/app/pipeline.py", step], arguments=list(args),
         env_vars=[
-            V1EnvVar(name="MLFLOW_TRACKING_URI", value="http://mlflow:5000"),
+            V1EnvVar(name="MLFLOW_TRACKING_URI", value=MLFLOW),
             secret("S3_ACCESS", "access"), secret("S3_SECRET", "secret")],
         volumes=[V1Volume(name="code", config_map=V1ConfigMapVolumeSource(
             name="ml-code"))],
@@ -38,6 +39,7 @@ def program(step, *args, **kwargs):
             requests={"cpu": "500m", "memory": "768Mi"},
             limits={"memory": "2Gi"}),
         automount_service_account_token=False,
+        deferrable=True, poll_interval=5,       # 待つのは、トリガラー
         on_finish_action="delete_succeeded_pod", **kwargs)
 
 
@@ -93,7 +95,7 @@ with DAG(
             raise RuntimeError(now["Failed"].get("message", "失敗"))
         return "Complete" in now
 
-    checked = program("check", "--data", DATA)
+    checked = program("check", "--data", DATA, retries=0)
     job = train()
     finished = wait(job)
     evaluated = program("evaluate", "--key", KEY, "--data", DATA)
