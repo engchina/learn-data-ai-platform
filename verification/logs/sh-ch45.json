@@ -1,0 +1,104 @@
+{
+ "steps": {
+  "export": {
+   "command": "labs/ch45/py.sh labs/ch45/export.py cpu,cpu4 2>/dev/null\ncat ~/shiosai-ml/serving/repo/large-cpu4/config.pbtxt",
+   "exit": 0,
+   "at": "2026-12-26T22:40:11+09:00",
+   "pages": [
+    {
+     "text": "small  重み     5,313 個  ONNX     32,414 バイト\nlarge  重み   797,185 個  ONNX  3,204,712 バイト\nモデル置き場： large-cpu large-cpu4 large-cpu4-wait0 large-cpu4-wait2000 large-cpu4-wait500 small-cpu small-cpu4\nbackend: \"onnxruntime\"\nmax_batch_size: 1024\ninput { name: \"x\" data_type: TYPE_FP32 dims: [ 16 ] }\noutput { name: \"p\" data_type: TYPE_FP32 dims: [ 1 ] }\ninstance_group { kind: KIND_CPU count: 1 }\nparameters { key: \"intra_op_thread_count\" value: { string_value: \"4\" } }"
+    }
+   ]
+  },
+  "serve": {
+   "command": "grep -A5 '^docker run' labs/ch45/serve.sh\nlabs/ch45/serve.sh cpu\nlabs/ch45/py.sh labs/ch45/same.py small-cpu4 large-cpu4 2>/dev/null",
+   "exit": 0,
+   "at": "2026-12-26T23:02:17+09:00",
+   "pages": [
+    {
+     "text": "docker run -d --name $name --cpus 4 --memory 8g --shm-size 1g -p 127.0.0.1:8045:8000 -p 127.0.0.1:8545:8001 \\\n  -v $D/repo:/models:ro -v $D/cache:/cache \"${gpu[@]}\" nvcr.io/nvidia/tritonserver:26.12-py3 \\\n  tritonserver --model-repository /models >/dev/null\nstart=$SECONDS\nuntil curl -sf localhost:8045/v2/health/ready >/dev/null; do\n  [ \"$(docker inspect -f '{{.State.Running}}' $name)\" = true ] || { docker logs --tail 20 $name; exit 1; }\n1 秒で、応答できるようになりました\n Model   Version   Status \n large-cpu   1   READY \n large-cpu4   1   READY \n large-cpu4-wait0   1   READY \n large-cpu4-wait2000   1   READY \n large-cpu4-wait500   1   READY \n small-cpu   1   READY \n small-cpu4   1   READY \nモデル          差（最大）  差（平均）  並び順の変わった商品（1,000 件のうち）\nsmall-cpu4      0.00000012  0.00000002       0\nlarge-cpu4      0.00000018  0.00000003       0"
+    }
+   ]
+  },
+  "base": {
+   "command": "labs/ch45/bench.sh 500 1 4 -- large-cpu large-cpu4 small-cpu4\ndocker exec shiosai-ch45-triton grep throttled /sys/fs/cgroup/cpu.stat",
+   "exit": 0,
+   "at": "2026-12-26T23:03:46+09:00",
+   "pages": [
+    {
+     "text": "モデル               商品  同時    回／秒      半分が      99% が\nlarge-cpu             500     1        39     3.26 ms   93.85 ms\nlarge-cpu             500     4        46    97.13 ms  192.78 ms\nlarge-cpu4            500     1       313     3.07 ms    4.53 ms\nlarge-cpu4            500     4       376    10.11 ms   15.48 ms\nsmall-cpu4            500     1     1,728     0.57 ms    0.68 ms\nsmall-cpu4            500     4     4,992     0.63 ms    0.97 ms\nnr_throttled 595\nthrottled_usec 607436829"
+    }
+   ]
+  },
+  "trt": {
+   "command": "labs/ch45/py.sh labs/ch45/export.py gpu,trt,flag16,half 2>/dev/null\nsed -n '5,20p' ~/shiosai-ml/serving/repo/large-flag16/config.pbtxt\nlabs/ch45/serve.sh gpu | head -1",
+   "exit": 0,
+   "at": "2026-12-26T22:43:00+09:00",
+   "pages": [
+    {
+     "text": "small  重み     5,313 個  ONNX     32,414 バイト\nlarge  重み   797,185 個  ONNX  3,204,712 バイト\nモデル置き場： large-cpu large-cpu4 large-cpu4-wait0 large-cpu4-wait2000 large-cpu4-wait500 large-flag16 large-gpu large-half large-trt large-trt-wait0 large-trt-wait2000 large-trt-wait500 small-cpu small-cpu4 small-flag16 small-gpu small-half small-trt\ninstance_group { kind: KIND_GPU count: 1 }\noptimization { execution_accelerators { gpu_execution_accelerator: [ {\n  name: \"tensorrt\"\n  parameters { key: \"precision_mode\" value: \"FP16\" }\n  parameters { key: \"trt_engine_cache_enable\" value: \"1\" }\n  parameters { key: \"trt_engine_cache_path\" value: \"/cache\" }\n} ] } }\n\n5 秒で、応答できるようになりました"
+    }
+   ]
+  },
+  "gpusame": {
+   "command": "labs/ch45/py.sh labs/ch45/same.py large-{gpu,trt,flag16,half} 2>/dev/null\ndocker logs shiosai-ch45-triton 2>&1 | grep -m1 -o 'TensorRT EP was.*'\nls -s ~/shiosai-ml/serving/cache | grep engine | awk '{print $1 \" KB\"}'",
+   "exit": 0,
+   "at": "2026-12-26T22:43:12+09:00",
+   "pages": [
+    {
+     "text": "モデル          差（最大）  差（平均）  並び順の変わった商品（1,000 件のうち）\nlarge-gpu       0.00000012  0.00000002       0\nlarge-trt       0.00000012  0.00000002       0\nlarge-flag16    0.00000012  0.00000002       0\nlarge-half      0.00068402  0.00016407     296\nTensorRT EP was compiled for TensorRT version >= 11.0 - precision flags (BF16 / FP16 / INT8) have been removed and no longer have an effect. Strongly-typed will be used for all networks.\n3176 KB\n1592 KB"
+    }
+   ]
+  },
+  "gpubench": {
+   "command": "labs/ch45/bench.sh 500 1 4 -- large-{gpu,trt,half} small-{gpu,trt}",
+   "exit": 0,
+   "at": "2026-12-26T22:57:05+09:00",
+   "pages": [
+    {
+     "text": "モデル               商品  同時    回／秒      半分が      99% が\nlarge-gpu             500     1       941     1.03 ms    1.42 ms\nlarge-gpu             500     4     1,264     3.15 ms    4.71 ms\nlarge-trt             500     1       876     1.11 ms    1.42 ms\nlarge-trt             500     4     1,624     2.46 ms    3.32 ms\nlarge-half            500     1       975     0.98 ms    1.52 ms\nlarge-half            500     4     1,954     2.12 ms    3.53 ms\nsmall-gpu             500     1     1,120     0.85 ms    1.32 ms\nsmall-gpu             500     4     1,673     2.35 ms    3.49 ms\nsmall-trt             500     1     1,250     0.77 ms    1.11 ms\nsmall-trt             500     4     1,830     2.42 ms    2.71 ms"
+    }
+   ]
+  },
+  "batching": {
+   "command": "labs/ch45/bench.sh 1 1 64 -- large-cpu4{,-wait0,-wait500,-wait2000}\nlabs/ch45/bench.sh 1 1 64 -- large-trt{,-wait0,-wait500,-wait2000}",
+   "exit": 0,
+   "at": "2026-12-26T23:01:35+09:00",
+   "pages": [
+    {
+     "text": "モデル               商品  同時    回／秒      半分が      99% が\nlarge-cpu4              1     1     2,025     0.49 ms    0.61 ms\nlarge-cpu4              1    64     8,801     5.59 ms   31.07 ms\nlarge-cpu4-wait0        1     1     1,791     0.55 ms    0.67 ms\nlarge-cpu4-wait0        1    64    15,207     2.43 ms   44.59 ms\nlarge-cpu4-wait500      1     1       903     1.10 ms    1.25 ms\nlarge-cpu4-wait500      1    64    17,873     2.19 ms   39.36 ms\nlarge-cpu4-wait2000     1     1       378     2.63 ms    2.90 ms\nlarge-cpu4-wait2000     1    64    14,745     3.43 ms   27.32 ms\nモデル               商品  同時    回／秒      半分が      99% が\nlarge-trt               1     1       958     1.02 ms    1.32 ms\nlarge-trt               1    64     1,693    38.34 ms   53.16 ms\nlarge-trt-wait0         1     1       856     1.15 ms    1.44 ms\nlarge-trt-wait0         1    64    16,483     3.25 ms    9.88 ms\nlarge-trt-wait500       1     1       464     1.57 ms    4.96 ms\nlarge-trt-wait500       1    64    15,510     3.90 ms   11.29 ms\nlarge-trt-wait2000      1     1       155     6.44 ms    6.88 ms\nlarge-trt-wait2000      1    64    14,000     3.79 ms   12.24 ms"
+    }
+   ]
+  },
+  "fetch": {
+   "command": "kubectl -n ml scale deploy/mlflow --replicas=1\nkubectl -n ml rollout status deploy/mlflow --timeout=3m | tail -1\nlabs/ch45/fetch.sh small large",
+   "exit": 0,
+   "at": "2026-12-26T23:07:57+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/mlflow scaled\ndeployment \"mlflow\" successfully rolled out\nsmall      47099 バイト\nlarge    3224353 バイト"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 45",
+   "exit": 0,
+   "at": "2026-12-26T23:08:07+09:00",
+   "pages": [
+    {
+     "text": "OK  配信サーバーの返事：200\nOK  small-cpu4：並び順の変わった商品：0\nOK  large-cpu4：並び順の変わった商品：0"
+    }
+   ]
+  },
+  "dynamic": {
+   "command": "grep dynamic ~/shiosai-ml/serving/repo/large-cpu4-wait500/config.pbtxt",
+   "exit": 0,
+   "at": "2026-12-26T23:10:03+09:00",
+   "pages": [
+    {
+     "text": "dynamic_batching { max_queue_delay_microseconds: 500 }"
+    }
+   ]
+  }
+ }
+}
