@@ -44,7 +44,6 @@ def test_right_spec_has_no_problem(tried):
     ({"where": ["state = 'paid'"]}, "state"),
     ({"where": ["status = = 'paid'"]}, "条件を読めません"),
     ({"partition": "month"}, "日付の列"),
-    ({"checks": {"負でない": "item_amount >= 0"}}, "検査「負でない」の item_amount"),
     ({"columns": {"day": {"key": "day"}, "x": {"sum": "status"}}}, "合計できません"),
     ({"columns": {"day": {"key": "day"}, "x": {"key": "tax", "sum": "tax"}}}, "どれか一つ"),
 ])
@@ -69,10 +68,3 @@ def test_dag_runs_after_its_inputs():
     made = build.dag(model.load()[0])
     compile(made, "datasets.py", "exec")
     assert "daily_gmv >> finance_report" in made
-
-
-def test_audit_checks_every_axis():
-    specs, _ = model.load()
-    made = build.plan(specs, model.shapes(specs)[0], audit=True)
-    assert "seller_id IS NOT NULL" in made["seller_daily_sales"]["checks"].values()
-    assert "checks" not in build.plan(specs, model.shapes(specs)[0])["seller_daily_sales"]

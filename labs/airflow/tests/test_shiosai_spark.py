@@ -45,13 +45,9 @@ def test_driver_goes_to_queue_without_secret_value():
     assert made["spec"]["containers"][0]["args"][-2:] == ["/opt/jobs/daily_gmv.py", "2026-11-30"]
     secret = [e for e in made["spec"]["containers"][0]["env"] if e["name"] == "POLARIS_CREDENTIAL"]
     assert "value" not in secret[0]
-
-
-def test_lineage_needs_the_image_with_the_listener():
-    container = job(lineage=True).driver("d1")["spec"]["containers"][0]
-    assert container["image"].endswith("-lineage")
-    assert any(a.startswith("spark.extraListeners=") for a in container["args"])
-    assert "-lineage" not in job().driver("d1")["spec"]["containers"][0]["image"]
+    plain, traced = made["spec"]["containers"][0], job(lineage=True).driver("d1")["spec"]["containers"][0]
+    assert traced["image"] == plain["image"] + "-lineage"                                # 第40章：関係を知らせる部品の入ったイメージ
+    assert any(a.startswith("spark.extraListeners=") for a in traced["args"]) and "Listener" not in str(plain["args"])
 
 
 def test_execute_submits_then_defers(core):
