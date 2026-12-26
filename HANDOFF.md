@@ -17,7 +17,8 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），写了一本�
 - GitHub：`engchina/learn-data-ai-platform`（**私有**），分支 main。
 - **全 55 章的正文、图、实机记录都已写好并合并。** 图在 `images/chNN/`，每章的动手文件在 `labs/chNN/` 和按部件分的目录（`labs/kafka/`、`labs/flink/` 等），记录在 `verification/`（每章都有「試していないこと」，写着没试过的事）。
 - 各章都由另一个会话从头校阅过一遍，指出的问题已改。
-- 开发机的配置在 `design/03` 第 2 节。GPU 只有 8GB。第45・46章在这块 GPU 上实测过，第46章用的是 Qwen3-0.6B。12-25 用 1.7B 测到同时 8 人左右时 WSL 整个卡死过，原因不明，所以没有再用大模型。
+- 开发机的配置在 `design/03` 第 2 节。GPU 只有 8GB。第45・46章在这块 GPU 上实测过，第46章用的是 Qwen3-0.6B。12-25 用 1.7B 测试时 WSL 整个停掉，原因是放 `ext4.vhdx` 的 E 盘写满（Windows 的 VHDMP 日志，0xC000007F），不是显卡。1.7B 没有重测。
+- **看剩余空间要看 E 盘**（`df -h /mnt/e`），WSL 里 `df -h /` 显示的是虚拟磁盘的上限，不可信。WSL 里删文件后 `ext4.vhdx` 也不会自动变小。
 - inotify 上限保持 128（tom 决定）。所以 `shiosai-a`、`shiosai-c`、`shiosai-probe` 同一时间只能开一个。`shiosai-a` 重启后如果 `kube-proxy` 起不来，用 `labs/revive.sh`。
 
 ### 这台机器上留着的东西（没有 tom 同意不要删）
