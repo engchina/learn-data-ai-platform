@@ -1,0 +1,114 @@
+{
+ "steps": {
+  "stack": {
+   "command": "sed -n '/^exporters/,/^extensions/p; /^  pipelines/,$p' \\\n  labs/telemetry/stack/collector.yml | fold -w 76\nkubectl apply -k labs/telemetry/stack | grep deployment\nkubectl -n monitoring rollout status deploy/tempo deploy/loki \\\n  deploy/otel-collector --timeout=5m",
+   "exit": 0,
+   "at": "2026-12-26T13:53:59+09:00",
+   "pages": [
+    {
+     "text": "exporters:\n  otlp_http/tempo:\n    endpoint: http://tempo:4318\n    sending_queue: {batch: {enabled: true}}       # まとめて送る\n  otlp_http/loki:\n    endpoint: http://loki:3100/otlp\n    sending_queue: {batch: {enabled: true}}\n  prometheus: {endpoint: 0.0.0.0:8889, enable_open_metrics: true, metric_exp\niration: 1m}\nextensions:\n  pipelines:\n    traces: {receivers: [otlp], processors: [memory_limiter], exporters: [ot\nlp_http/tempo, span_metrics]}\n    logs: {receivers: [otlp], processors: [memory_limiter], exporters: [otlp\n_http/loki]}\n    metrics: {receivers: [otlp, span_metrics], processors: [memory_limiter],\n exporters: [prometheus]}\ndeployment.apps/loki created\ndeployment.apps/otel-collector created\ndeployment.apps/tempo created\nWaiting for deployment \"tempo\" rollout to finish: 0 of 1 updated replicas are available...\ndeployment \"tempo\" successfully rolled out\nWaiting for deployment \"loki\" rollout to finish: 0 of 1 updated replicas are available...\ndeployment \"loki\" successfully rolled out\ndeployment \"otel-collector\" successfully rolled out"
+    }
+   ]
+  },
+  "up": {
+   "command": "labs/telemetry/up.sh",
+   "exit": 0,
+   "at": "2026-12-26T13:55:39+09:00",
+   "pages": [
+    {
+     "text": "イメージ shiosai-shop:1 と shiosai-gmv:1 を配りました\nkafkatopic.kafka.strimzi.io/orders-live created\nkafkatopic.kafka.strimzi.io/gmv-live created\nkafkauser.kafka.strimzi.io/shop created\nkafkauser.kafka.strimzi.io/gmv-view created\nkafkauser.kafka.strimzi.io/flink patched\nnamespace/shop created\nservice/shop created\ndeployment.apps/shop created\nservice/gmv-view created\ndeployment.apps/gmv-view created\nWaiting for deployment \"shop\" rollout to finish: 0 of 1 updated replicas are available...\ndeployment \"shop\" successfully rolled out\nWaiting for deployment \"gmv-view\" rollout to finish: 0 of 1 updated replicas are available...\ndeployment \"gmv-view\" successfully rolled out\nflinkdeployment.flink.apache.org/gmv-live created\ngmv-live：動いています（exactly-once）"
+    }
+   ]
+  },
+  "first": {
+   "command": "kubectl -n shop exec deploy/shop -- python buy.py 1 1\nsleep 20\nkubectl -n shop exec deploy/gmv-view -- python -c \\\n  'import urllib.request as u; print(u.urlopen(\n  \"http://localhost:8000/gmv\").read().decode())'",
+   "exit": 0,
+   "at": "2026-12-26T13:56:01+09:00",
+   "pages": [
+    {
+     "text": "注文 1 件、失敗 0 件（1 秒）。最後の番号 17982609396\n{\"gmv\":14600,\"orders\":1}"
+    }
+   ]
+  },
+  "code": {
+   "command": "sed -n '/headers = {}/,/on_delivery/p' labs/telemetry/app/shop.py\ngrep -B1 -A1 'context=extract' labs/telemetry/app/view.py | cut -c1-76\nF=labs/telemetry/flink/src/main/java/shiosai/live/RunningGmv.java\nsed -n '/parent = /,/startSpan/p; /next = /,/UTF_8/p' $F | cut -c9-90",
+   "exit": 0,
+   "at": "2026-12-26T13:56:01+09:00",
+   "pages": [
+    {
+     "text": "        headers = {}\n        inject(headers)                      # いまのトレースの番号を、traceparent に書く\n        failed = []\n        producer.produce(\"orders-live\", key=str(order.order_id), value=json.dumps(body),\n                         headers=list(headers.items()), on_delivery=lambda e, m: e and failed.append(e))\n        # 届いたヘッダーのトレースの、続きとして記録する\n        with tracer.start_as_current_span(\"gmv-live process\", context=extrac\n            row = json.loads(message.value())\nio.opentelemetry.context.Context parent = Telemetry.get().getPropagators().getText\n        .extract(io.opentelemetry.context.Context.root(), headers, GETTER);\nSpan span = tracer.spanBuilder(\"orders-live process\").setParent(parent)\n        .setSpanKind(SpanKind.CONSUMER).startSpan();\n    Map<String, byte[]> next = new HashMap<>();\n    Telemetry.get().getPropagators().getTextMapPropagator().inject(parent.with(spa\n            (h, k, v) -> h.put(k, v.getBytes(StandardCharsets.UTF_8)));"
+    }
+   ]
+  },
+  "slow": {
+   "command": "kubectl -n shop exec deploy/shop -- python buy.py 600 5\nsleep 45\nT=\"python3 labs/telemetry/trace.py\"\n$T --find '{resource.service.name=\"shop\"}' 3\n$T $($T --find '{resource.service.name=\"shop\"}' 1 | cut -c1-32)",
+   "exit": 0,
+   "at": "2026-12-26T13:58:47+09:00",
+   "pages": [
+    {
+     "text": "注文 600 件、失敗 0 件（120 秒）。最後の番号 17982610213\n33e83113a3d88a2805eaf6c6cd9dccf0   10,562 ミリ秒  shop：POST /orders\n8d23424133f02099570200bbcf7ad4e8   10,475 ミリ秒  shop：POST /orders\ne9fa9d80de68c6302bfad6b46dcb11de   10,367 ミリ秒  shop：POST /orders\n始まり（ミリ秒）  かかった時間  サービス\n             0         4.2  shop：POST /orders\n             1         2.2    shop：orders-live publish\n            98         0.4      gmv-live：orders-live process\n        10,562         0.6        gmv-view：gmv-live process"
+    }
+   ]
+  },
+  "fixed": {
+   "command": "T=\"python3 labs/telemetry/trace.py\"\nlabs/telemetry/flink/apply.sh at-least-once\nkubectl -n shop exec deploy/shop -- python buy.py 600 5\nsleep 45\n$T $($T --find '{resource.service.name=\"shop\"}' 1 2 | cut -c1-32)\npython3 labs/monitoring/ask.py 'histogram_quantile(0.99, sum by (le)\n  (rate(shiosai_order_visible_seconds_bucket[1m])))'",
+   "exit": 0,
+   "at": "2026-12-26T15:23:39+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org/gmv-live configured\ngmv-live：動いています（at-least-once）\n注文 600 件、失敗 0 件（120 秒）。最後の番号 17982661138\n始まり（ミリ秒）  かかった時間  サービス\n             0         4.3  shop：POST /orders\n             1         2.6    shop：orders-live publish\n           104         0.4      gmv-live：orders-live process\n           113         0.6        gmv-view：gmv-live process\n値\n0.099"
+    }
+   ]
+  },
+  "grow": {
+   "command": "A=\"python3 labs/monitoring/ask.py\"\n$A 'count(shiosai_orders_total)'\nkubectl -n shop set env deploy/shop ORDER_LABELS=category,seller_id,user_id\nkubectl -n shop rollout status deploy/shop | tail -1\nkubectl -n shop exec deploy/shop -- python buy.py 3000 50\nsleep 80\n$A 'topk(4, count by (__name__) ({job=~\".+\"}))' __name__\n$A 'count(shiosai_orders_total)'\n$A 'shiosai_orders_total{otel_metric_overflow=\"true\"}' otel_metric_overflow",
+   "exit": 0,
+   "at": "2026-12-26T15:06:25+09:00",
+   "pages": [
+    {
+     "text": "値\n5\ndeployment.apps/shop env updated\ndeployment \"shop\" successfully rolled out\n注文 3,000 件、失敗 0 件（60 秒）。最後の番号 17982653445\n__name__                                         値\nkafka_network_requestmetrics_localtimems         2,322\nkafka_network_requestmetrics_remotetimems        2,322\nkafka_network_requestmetrics_requestbytes        2,322\nkafka_network_requestmetrics_requestqueuetimems  2,322\n値\n2,001\notel_metric_overflow  値\ntrue                  1,000"
+    }
+   ]
+  },
+  "limit": {
+   "command": "sed -i '/^    metrics: {/s/\\[memory_limiter\\]/[memory_limiter, metricstransform\\/orders]/' \\\n  labs/telemetry/stack/collector.yml\nkubectl apply -k labs/telemetry/stack | grep deployment\nkubectl -n monitoring rollout status deploy/otel-collector | tail -1\nkubectl -n shop exec deploy/shop -- python buy.py 500 50\nsleep 90\n$A 'count(shiosai_orders_total)'\n$A 'sum by (category) (shiosai_orders_total)' category",
+   "exit": 0,
+   "at": "2026-12-26T15:08:16+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/loki unchanged\ndeployment.apps/otel-collector configured\ndeployment.apps/tempo unchanged\ndeployment \"otel-collector\" successfully rolled out\n注文 500 件、失敗 0 件（10 秒）。最後の番号 17982652459\n値\n6\ncategory  値\n          1,500\nおもちゃ  403\n家電      412\n服        402\n本        397\n食器      386"
+    }
+   ]
+  },
+  "back": {
+   "command": "kubectl -n shop set env deploy/shop ORDER_LABELS=category\nkubectl -n shop rollout status deploy/shop | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T15:08:18+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/shop env updated\ndeployment \"shop\" successfully rolled out"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 49",
+   "exit": 0,
+   "at": "2026-12-26T15:09:25+09:00",
+   "pages": [
+    {
+     "text": "OK  一本のトレースにあるサービス：gmv-live gmv-view shop\nOK  同じ番号のログの行数：2\nOK  注文の数の系列：5"
+    }
+   ]
+  },
+  "rule": {
+   "command": "sed -n '/metricstransform/,/operations/p' \\\n  labs/telemetry/stack/collector.yml | fold -w 76",
+   "exit": 0,
+   "at": "2026-12-26T15:06:25+09:00",
+   "pages": [
+    {
+     "text": "  metricstransform/orders:\n    transforms:\n      - include: shiosai.orders\n        action: update\n        operations: [{action: aggregate_labels, label_set: [category], aggre\ngation_type: sum}]"
+    }
+   ]
+  }
+ }
+}

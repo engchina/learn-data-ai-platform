@@ -1,0 +1,69 @@
+"""流通総額の画面を、別の道で確かめる（第50章）。受け付けた注文を自分で足し、画面の数字と比べる"""
+import json
+import logging
+import threading
+import time
+import urllib.request
+from collections import deque
+from contextlib import asynccontextmanager
+
+from confluent_kafka import Consumer
+from fastapi import FastAPI
+from opentelemetry import metrics
+
+import kafka
+
+log = logging.getLogger("audit")
+meter = metrics.get_meter("audit")
+checks = meter.create_counter("shiosai.gmv.checks", description="照合の回数。result は ok か ng")
+drift = meter.create_gauge("shiosai.gmv.drift", unit="{JPY}", description="画面の金額 − 受け付けた金額")
+WAIT, EVERY = 30, 5             # 画面に出るのを待つ秒数、照合の間隔
+seen = deque([(0.0, 0)])        # （いつ、そこまでの合計）
+
+
+def number(value):
+    """「1,200」のような書き方でも、金額として読む"""
+    return int(str(value).replace(",", ""))
+
+
+def add():
+    consumer = Consumer(kafka.connect("gmv-audit", **{"group.id": "gmv-audit", "auto.offset.reset": "earliest",
+                                                      "enable.auto.commit": False}))
+    consumer.subscribe(["orders-live"], on_assign=lambda c, ps: c.assign([type(p)(p.topic, p.partition, 0) for p in ps]))
+    while True:
+        message = consumer.poll(1)
+        if message and not message.error():
+            seen.append((time.time(), seen[-1][1] + number(json.loads(message.value())["amount"])))
+
+
+def compare():
+    time.sleep(WAIT)
+    while True:
+        time.sleep(EVERY)
+        try:
+            shown = json.load(urllib.request.urlopen("http://gmv-view:8000/gmv", timeout=3))["gmv"]
+        except OSError:
+            continue                    # 画面に届かないのは、新しさの側で分かる
+        while len(seen) > 1 and seen[1][0] < time.time() - WAIT:
+            seen.popleft()
+        low, high = seen[0][1], seen[-1][1]          # 30 秒前までの合計と、いまの合計
+        gap = shown - low if shown < low else max(0, shown - high)
+        checks.add(1, {"result": "ng" if gap else "ok"})
+        drift.set(gap)
+        if gap:
+            log.warning("画面 %d 円、受け付けた注文 %d〜%d 円：%+d 円", shown, low, high, gap)
+
+
+@asynccontextmanager
+async def life(app):
+    for work in (add, compare):
+        threading.Thread(target=work, daemon=True).start()
+    yield
+
+
+app = FastAPI(lifespan=life)
+
+
+@app.get("/healthz")
+def healthz():
+    return "ok"
