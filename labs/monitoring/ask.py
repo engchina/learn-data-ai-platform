@@ -34,6 +34,8 @@ def ask(query, since=None, step="15s", at=None):
 
 
 def number(value):
+    if value != value or value in (float("inf"), float("-inf")):      # 0 で割ったときなど、値がない
+        return "-"
     return f"{value:,.0f}" if value == int(value) else f"{value:,.3f}"
 
 
