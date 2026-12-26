@@ -37,6 +37,8 @@
 | 第37章 | 2026年12月26日 | [ch37.md](ch37.md)、`logs/sh-ch37.json` |
 | 第38章 | 2026年12月26日 | [ch38.md](ch38.md)、`logs/sh-ch38.json` |
 | 第39章 | 2026年12月26日 | [ch39.md](ch39.md)、`logs/sh-ch39.json` |
+| 第40章 | 2026年12月26日 | [ch40.md](ch40.md)、`logs/sh-ch40.json` |
+| 第41章 | 2026年12月26日 | [ch41.md](ch41.md)、`logs/sh-ch41.json` |
 | 第42章 | 2026年12月25日 | [ch42.md](ch42.md)、`logs/sh-ch42.json` |
 | 第54章 | 2026年12月25日 | [ch54.md](ch54.md)、`logs/sh-ch54.json` |
 
