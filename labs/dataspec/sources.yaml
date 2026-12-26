@@ -22,3 +22,7 @@ sellers:
   table: market.sellers
   unique: seller_id
   columns: {seller_id: int, name: string, kind: string, prefecture: string, registered_on: date, sold_count: int}
+users:
+  table: internal.users
+  unique: user_id
+  columns: {user_id: int, name: string, email: string, phone: string, prefecture: string, birth_year: int, registered_on: date}

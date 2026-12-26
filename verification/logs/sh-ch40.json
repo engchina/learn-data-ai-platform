@@ -1,0 +1,174 @@
+{
+ "steps": {
+  "checks": {
+   "command": "sed -n '/^  checks:/,/^listings/p' labs/dataspec/sources.yaml | sed '$d'",
+   "exit": 0,
+   "at": "2026-12-26T09:39:49+09:00",
+   "pages": [
+    {
+     "text": "  checks:\n    金額が 0 円以上: item_amount >= 0 AND shipping_fee >= 0 AND tax >= 0\n    合計が合う: total_amount = item_amount + shipping_fee + tax\n    出品者がある: seller_id IS NOT NULL\n    知っている状態: status IN ('paid', 'cancelled')"
+    }
+   ]
+  },
+  "audit": {
+   "command": "sed -n '/def open/,$p' labs/airflow/jobs/audit.py",
+   "exit": 0,
+   "at": "2026-12-26T09:39:49+09:00",
+   "pages": [
+    {
+     "text": "    def open(self, *tables):\n        \"\"\"枝を、いまの main から作り直す。このあとの書き込みは、枝に入る\"\"\"\n        for table in tables:\n            self.spark.sql(f\"\"\"ALTER TABLE {table}\n                SET TBLPROPERTIES ('write.wap.enabled' = 'true')\"\"\")\n            self.spark.sql(f\"\"\"ALTER TABLE {table}\n                CREATE OR REPLACE BRANCH {self.branch}\"\"\")\n        self.spark.conf.set(\"spark.wap.branch\", self.branch)\n\n    def failures(self, rows, checks, unique=None):\n        \"\"\"検査ごとの、満たさない行の数。{名前: 行数}\"\"\"\n        # 条件の答えが NULL の行も、満たさないとみなす\n        counts = [f\"count_if(NOT coalesce({text}, false)) AS `{name}`\"\n                  for name, text in checks.items()]\n        if unique:\n            counts.append(f\"count({unique}) - count(DISTINCT {unique})\"\n                          f\" AS `{unique} が重ならない`\")\n        return rows.selectExpr(*counts).first().asDict()\n\n    def publish(self, *tables):\n        \"\"\"main を、枝の先頭まで進める。データは、書き直さない\"\"\"\n        self.spark.conf.unset(\"spark.wap.branch\")\n        for table in tables:\n            catalog, name = table.split(\".\", 1)\n            self.spark.sql(f\"\"\"CALL {catalog}.system.fast_forward(\n                '{name}', 'main', '{self.branch}')\"\"\")\n            self.spark.sql(f\"ALTER TABLE {table} DROP BRANCH {self.branch}\")"
+    }
+   ]
+  },
+  "broken": {
+   "command": "labs/ch40/load.sh data/out/medium/broken/orders-2026-10-14.csv\nlabs/lakehouse/sql.sh \"SELECT 'main' AS name, count(*) AS orders,\n  sum(total_amount) AS amount\nFROM market.orders WHERE day = '2026-10-14' UNION ALL\nSELECT 'audit_orders', count(*), sum(total_amount)\nFROM market.orders.branch_audit_orders WHERE day = '2026-10-14'\"",
+   "exit": 0,
+   "at": "2026-12-26T09:40:36+09:00",
+   "pages": [
+    {
+     "text": "2026-10-14 の 9,921 行を、枝 audit_orders に書きました\nNG  金額が 0 円以上：満たさない行 99\nNG  合計が合う：満たさない行 99\nNG  出品者がある：満たさない行 98\nOK  知っている状態：満たさない行 0\nNG  order_id が重ならない：満たさない行 98\n公開しません。枝は、調べるために残します\nname          orders  amount\nmain          9823    79843891\naudit_orders  9921    81261906"
+    }
+   ]
+  },
+  "fixed": {
+   "command": "labs/ch40/load.sh data/out/medium/orders/2026-10-14.csv\nlabs/lakehouse/sql.sh \"SELECT name, type FROM market.orders.refs\"",
+   "exit": 0,
+   "at": "2026-12-26T09:41:20+09:00",
+   "pages": [
+    {
+     "text": "2026-10-14 の 9,823 行を、枝 audit_orders に書きました\nOK  金額が 0 円以上：満たさない行 0\nOK  合計が合う：満たさない行 0\nOK  出品者がある：満たさない行 0\nOK  知っている状態：満たさない行 0\nOK  order_id が重ならない：満たさない行 0\n合格したので、公開しました\nname  type\nmain  BRANCH"
+    }
+   ]
+  },
+  "mart": {
+   "command": "labs/dataspec/ds.sh build --share --bundle --audit\npython3 -c '\nimport json\nfor name, plan in json.load(open(\"labs/airflow/jobs/datasets.json\")).items():\n    print(name, *plan[\"checks\"], sep=\"、\")'\nsed -n '/^failed = /,/^result/p' labs/airflow/jobs/dataset.py",
+   "exit": 0,
+   "at": "2026-12-26T09:41:20+09:00",
+   "pages": [
+    {
+     "text": "labs/airflow/jobs/datasets.json：130 行\nlabs/airflow/dags/datasets.py：52 行\ndaily_sales、day が空でない\nseller_daily_sales、day が空でない、seller_id が空でない\nshared_day_category、day が空でない、category が空でない\nkeiri_sales_by_day、sales_date が空でない\ndaily_item_sales、day が空でない\nseller_monthly_sales、month が空でない、seller_id が空でない\nshop_revenue、shop が空でない、dt が空でない\ntop_sellers、seller_id が空でない、name が空でない\ncategory_daily_sales、day が空でない、category が空でない\ndaily_gmv、day が空でない、category が空でない\ncategory_monthly_sales、month が空でない、category が空でない\nfinance_report、month が空でない\nfailed = {}\nfor name, plan in audited.items():\n    rows = spark.table(\"shiosai.\" + plan[\"table\"])       # 枝に書いた、表の全体\n    failed |= {f\"{name}：{k}\": v for k, v in gate.failures(rows, plan[\"checks\"]).items() if v}\nif failed:\n    sys.exit(\"検査に合格しなかったので、公開しません：\" + \"、\".join(f\"{k} が {v:,} 行\" for k, v in failed.items()))\nif audited:\n    gate.publish(*(\"shiosai.\" + p[\"table\"] for p in audited.values()))\nresult(**report)"
+    }
+   ]
+  },
+  "marquez": {
+   "command": "kubectl create namespace lineage\nkubectl -n lineage create secret generic marquez-db \\\n  --from-literal=password=\"$(openssl rand -hex 24)\"\nkubectl -n lineage apply -f labs/lineage/marquez.yaml\nkubectl -n lineage rollout status deploy/marquez --timeout=300s | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T09:41:43+09:00",
+   "pages": [
+    {
+     "text": "namespace/lineage created\nsecret/marquez-db created\nconfigmap/marquez created\nservice/marquez-db created\nstatefulset.apps/marquez-db created\nservice/marquez created\ndeployment.apps/marquez created\ndeployment \"marquez\" successfully rolled out"
+    }
+   ]
+  },
+  "listener": {
+   "command": "cat labs/lineage/spark.Dockerfile\ndocker build -q -t shiosai-spark:4.1.4-lineage labs/lineage \\\n  -f labs/lineage/spark.Dockerfile >/dev/null\nkind load docker-image shiosai-spark:4.1.4-lineage --name shiosai-a \\\n  >/dev/null 2>&1\nsed -n '/^LINEAGE/,/^}/p' labs/airflow/plugins/shiosai_spark.py",
+   "exit": 0,
+   "at": "2026-12-26T09:42:45+09:00",
+   "pages": [
+    {
+     "text": "# Spark に、読んだ表と書いた表を知らせる OpenLineage の部品を足す\nFROM shiosai-spark:4.1.4\nADD --chmod=644 https://repo1.maven.org/maven2/io/openlineage/openlineage-spark_2.13/1.56.0/openlineage-spark_2.13-1.56.0.jar /opt/spark/jars/\nLINEAGE = {\n    \"spark.extraListeners\":\n        \"io.openlineage.spark.agent.OpenLineageSparkListener\",\n    \"spark.openlineage.transport.type\": \"http\",\n    \"spark.openlineage.transport.url\": \"http://marquez.lineage:5000\",\n    \"spark.openlineage.namespace\": \"shiosai\",\n    # 表の名前から、置き場所の始めの部分を除く。mart/daily_gmv の形になる\n    \"spark.openlineage.dataset.removePath.pattern\": \"^(?<remove>warehouse/).*\",\n}"
+    }
+   ]
+  },
+  "collect": {
+   "command": "labs/dataspec/ds.sh build --share --bundle --audit --lineage\ngrep -B1 -A1 'lineage=True' labs/airflow/dags/datasets.py\nlabs/airflow/deploy.sh\npython3 labs/airflow/api.py run datasets 2026-10-14 | cut -c1-20\nlabs/airflow/wait.sh datasets",
+   "exit": 0,
+   "at": "2026-12-26T09:44:52+09:00",
+   "pages": [
+    {
+     "text": "labs/airflow/jobs/datasets.json：130 行\nlabs/airflow/dags/datasets.py：53 行\n        task_id=names[0], owner=owner, pool=\"datasets\", program=\"dataset.py\",\n        lineage=True,\n        arguments=[\",\".join(names),\nconfigmap/airflow-dags\nconfigmap/airflow-jobs\n載せました\n始めました：manual__2026-1\nsuccess：19"
+    }
+   ]
+  },
+  "accident": {
+   "command": "python3 labs/ch40/state.py save 前\npython3 labs/ch40/old_fee.py\nlabs/ch40/load.sh data/out/ch40/old-fee.csv\npython3 labs/airflow/api.py run datasets 2026-10-14 | cut -c1-20\nlabs/airflow/wait.sh datasets\npython3 labs/ch40/state.py save 誤り",
+   "exit": 0,
+   "at": "2026-12-26T09:47:46+09:00",
+   "pages": [
+    {
+     "text": "前：12 個の表を控えました\ndata/out/ch40/old-fee.csv：2,725 件の送料が 200 円少ない（合わせて 545,000 円）\n2026-10-14 の 9,823 行を、枝 audit_orders に書きました\nOK  金額が 0 円以上：満たさない行 0\nOK  合計が合う：満たさない行 0\nOK  出品者がある：満たさない行 0\nOK  知っている状態：満たさない行 0\nOK  order_id が重ならない：満たさない行 0\n合格したので、公開しました\n始めました：manual__2026-1\nsuccess：20\n誤り：12 個の表を控えました"
+    }
+   ]
+  },
+  "impact": {
+   "command": "python3 labs/lineage/impact.py market.orders shipping_fee total_amount\nlabs/dataspec/ds.sh metrics | grep -E 'daily_sales|daily_gmv'",
+   "exit": 0,
+   "at": "2026-12-26T09:47:49+09:00",
+   "pages": [
+    {
+     "text": "段  データセット              影響する列\n1   mart.daily_sales          amount\n1   mart.shared_day_category  total_amount\n2   mart.daily_gmv            gmv\n2   mart.keiri_sales_by_day   sales\n3   mart.finance_report       gmv\n影響する 5、影響しない 7\ngmv（流通総額、経営企画）：daily_gmv から、day・category で分けられる\nitem_sales（商品の売上、分析）：category_daily_sales から、day・category で分けられる\nordered_amount（注文の金額、営業）：daily_sales から、day で分けられる"
+    }
+   ]
+  },
+  "other": {
+   "command": "python3 labs/lineage/impact.py market.orders status --names | tr , '\\n' |\n  wc -l\npython3 labs/lineage/impact.py market.orders | tail -1\npython3 labs/lineage/impact.py market.sellers name",
+   "exit": 0,
+   "at": "2026-12-26T09:47:53+09:00",
+   "pages": [
+    {
+     "text": "10\n影響する 12、影響しない 0\n段  データセット      影響する列\n1   mart.top_sellers  seller_id、name、item_sales\n影響する 1、影響しない 11"
+    }
+   ]
+  },
+  "wrong": {
+   "command": "python3 labs/ch40/state.py show 前 誤り",
+   "exit": 0,
+   "at": "2026-12-26T09:47:53+09:00",
+   "pages": [
+    {
+     "text": "データセット            前             誤り           表の更新\ndaily_sales             8,351,512,721  8,350,967,721  あり\nseller_daily_sales      6,640,240,730  6,640,240,730  あり\nshared_day_category     7,853,943,003  7,853,426,803  あり\nkeiri_sales_by_day      8,351,512,721  8,350,967,721  あり\ndaily_item_sales        6,640,240,730  6,640,240,730  あり\nseller_monthly_sales    6,640,240,730  6,640,240,730  あり\nshop_revenue            6,640,240,730  6,640,240,730  あり\ntop_sellers             6,640,240,730  6,640,240,730  あり\ncategory_daily_sales    6,640,240,730  6,640,240,730  あり\ndaily_gmv               7,853,943,003  7,853,426,803  あり\ncategory_monthly_sales  6,640,240,730  6,640,240,730  あり\nfinance_report          7,853,943,003  7,853,426,803  あり"
+    }
+   ]
+  },
+  "dag": {
+   "command": "sed -n '/^with DAG/,$p' labs/airflow/dags/redo.py",
+   "exit": 0,
+   "at": "2026-12-26T09:47:53+09:00",
+   "pages": [
+    {
+     "text": "with DAG(\n    \"redo\",\n    schedule=None,\n    max_active_runs=1,\n    params={\n        \"datasets\": Param(type=\"string\", pattern=\"^[a-z_]+(,[a-z_]+)*$\",\n                          description=\"やり直す順に、, でつなぐ\"),\n        \"period\": Param(type=\"string\", description=\"年-月-日/年-月-日\")},\n    default_args={\"retries\": 2, \"retry_delay\": timedelta(minutes=1)},\n    tags=[\"データセット\"],\n):\n    SparkJobOperator(\n        task_id=\"redo\", pool=\"datasets\", program=\"dataset.py\", lineage=True,\n        arguments=[\"{{ params.datasets }}\", \"{{ params.period }}\"],\n        execution_timeout=timedelta(minutes=30))"
+    }
+   ]
+  },
+  "redo": {
+   "command": "labs/ch40/load.sh data/out/medium/orders/2026-10-14.csv | tail -1\nnames=$(python3 labs/lineage/impact.py market.orders \\\n  shipping_fee total_amount --names)\necho \"$names\"\nlabs/airflow/af.sh dags unpause redo >/dev/null\nlabs/airflow/af.sh dags trigger redo -c \"{\\\"datasets\\\": \\\"$names\\\",\n  \\\"period\\\": \\\"2026-10-14/2026-10-14\\\"}\" >/dev/null\nlabs/airflow/wait.sh redo",
+   "exit": 0,
+   "at": "2026-12-26T09:49:36+09:00",
+   "pages": [
+    {
+     "text": "合格したので、公開しました\ndaily_sales,shared_day_category,daily_gmv,keiri_sales_by_day,finance_report\nsuccess：1"
+    }
+   ]
+  },
+  "after": {
+   "command": "python3 labs/ch40/state.py save 後\npython3 labs/ch40/state.py show 前 誤り 後\npython3 labs/ch37/answers.py | grep -c '一致$'",
+   "exit": 0,
+   "at": "2026-12-26T09:50:30+09:00",
+   "pages": [
+    {
+     "text": "後：12 個の表を控えました\nデータセット            前             誤り           後             表の更新\ndaily_sales             8,351,512,721  8,350,967,721  8,351,512,721  あり\nseller_daily_sales      6,640,240,730  6,640,240,730  6,640,240,730  なし\nshared_day_category     7,853,943,003  7,853,426,803  7,853,943,003  あり\nkeiri_sales_by_day      8,351,512,721  8,350,967,721  8,351,512,721  あり\ndaily_item_sales        6,640,240,730  6,640,240,730  6,640,240,730  なし\nseller_monthly_sales    6,640,240,730  6,640,240,730  6,640,240,730  なし\nshop_revenue            6,640,240,730  6,640,240,730  6,640,240,730  なし\ntop_sellers             6,640,240,730  6,640,240,730  6,640,240,730  なし\ncategory_daily_sales    6,640,240,730  6,640,240,730  6,640,240,730  なし\ndaily_gmv               7,853,943,003  7,853,426,803  7,853,943,003  あり\ncategory_monthly_sales  6,640,240,730  6,640,240,730  6,640,240,730  なし\nfinance_report          7,853,943,003  7,853,426,803  7,853,943,003  あり\n11"
+    }
+   ]
+  },
+  "cost": {
+   "command": "python3 labs/ch40/cost.py",
+   "exit": 0,
+   "at": "2026-12-26T09:50:31+09:00",
+   "pages": [
+    {
+     "text": "          データセット  Spark のジョブ  読んだ行  係が働いた秒\nすべて    12            3               532,962   21.6\n範囲だけ  5             1               79,903    4.6"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 40",
+   "exit": 1,
+   "at": "2026-12-26T09:51:20+09:00",
+   "pages": [
+    {
+     "text": "OK  検査のあるデータセット：12\nNG  10 月 14 日の注文の行と金額：9823 79843891（本来は 9823 79843891 ）\nOK  行が誤ったときの範囲と、正解との違い：0\nOK  送料と合計が誤ったときのデータセット：5\nOK  最後のやり直し：success\nOK  合計が正解と一致したデータセット：11"
+    }
+   ]
+  }
+ }
+}

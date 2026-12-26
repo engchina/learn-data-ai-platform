@@ -77,12 +77,13 @@ for name in names.split(","):
     report[name] = {"rows": made, "read_rows": sum(m.apply("numOutputRows").value() for m in read),
                     "read_bytes": sum(m.apply("totalDataFileSize").value() for m in read),
                     "task_ms": task_ms() - worked, "seconds": round(time.time() - began, 1)}
-failed = {}
+failed = []
 for name, plan in audited.items():
-    rows = spark.table("shiosai." + plan["table"])       # 枝に書いた、表の全体
-    failed |= {f"{name}：{k}": v for k, v in gate.failures(rows, plan["checks"]).items() if v}
+    rows = spark.table("shiosai." + plan["table"])    # 枝の、表の全体
+    found = gate.failures(rows, plan["checks"])
+    failed += [f"{name} の「{k}」が {v:,} 行" for k, v in found.items() if v]
 if failed:
-    sys.exit("検査に合格しなかったので、公開しません：" + "、".join(f"{k} が {v:,} 行" for k, v in failed.items()))
+    sys.exit("合格しなかったので、公開しません：" + "、".join(failed))
 if audited:
     gate.publish(*("shiosai." + p["table"] for p in audited.values()))
 result(**report)

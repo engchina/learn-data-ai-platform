@@ -3,6 +3,8 @@
     labs/dataspec/ds.sh check [ファイル…]        仕様を検査する。ファイルを足すと、それも一緒に見る
     labs/dataspec/ds.sh sql <データセット>       生成する SQL を見る
     labs/dataspec/ds.sh source <元の表>          元の表の名前、列、検査を、JSON で出す
+    labs/dataspec/ds.sh unique                   元の表の unique の列に、同じ値がないかを調べる SQL を見る
+    labs/dataspec/ds.sh classes [--json]         列の分類を検査し、一般でない列を並べる。--json は、OPA に渡す形で出す
     labs/dataspec/ds.sh build [--to 名前空間] [--share] [--bundle] [--audit] [--lineage]
                                                  Airflow の DAG と、Spark に渡す計画を作る。--share は、重なりをまとめる
                                                  --bundle は、元と同じジョブで続けて作る
@@ -19,7 +21,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from . import build, graph, metric, model, sql
+from . import build, classes, graph, metric, model, sql
 
 
 def good(extra=(), space="mart"):
@@ -51,6 +53,25 @@ elif command == "sql":
     print(sql.create(specs[rest[0]], tables) + ";\n\n" + sql.select(specs[rest[0]], tables))
 elif command == "source":
     print(json.dumps(asdict(model.sources()[rest[0]]), ensure_ascii=False))
+elif command == "unique":
+    print("\nUNION ALL\n".join(
+        f"SELECT '{t.table}' AS name, '{t.unique}' AS unique_column,\n  count(*) - count(DISTINCT {t.unique}) AS problems\nFROM {t.table}"
+        for t in model.sources().values()))
+elif command == "classes":
+    specs, tables = good()
+    _, specs = graph.share(specs, tables, model.shapes)
+    tables, _ = model.shapes(specs)
+    found, wrong = classes.load()
+    refuse({"classes.yaml": wrong} if wrong else {})
+    every = classes.spread(specs, tables, found)
+    if "--json" in rest:
+        print(json.dumps({"columns": {t: {c: k for c, (k, _) in cs.items()} for t, cs in every.items()}}, ensure_ascii=False, indent=1))
+    else:
+        for kind in dict.fromkeys(found.values()):
+            hits = [(t, c, of) for t, cs in every.items() for c, (k, of) in cs.items() if k == kind]
+            print(f"{kind}：{len(hits)} 列")
+            if kind != "一般":
+                print(*(f"  {t}.{c}" + (f" ← {of}" if of else "") for t, c, of in hits), sep="\n")
 elif command == "build":
     space = option("--to", "mart")
     specs, tables = good(space=space)
