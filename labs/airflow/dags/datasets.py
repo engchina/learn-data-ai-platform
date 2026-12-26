@@ -14,7 +14,6 @@ def make(owner, *names):
     """names を続けて作るジョブ。タスクの名前は、先頭のもの"""
     return SparkJobOperator(
         task_id=names[0], owner=owner, pool="datasets", program="dataset.py",
-        lineage=True,
         arguments=[",".join(names),
                    "{{ params.period or dag_run.partition_key }}"],
         outlets=[Asset(name=f"{SPACE}.{name}",

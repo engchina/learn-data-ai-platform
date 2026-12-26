@@ -8,6 +8,7 @@ SQL の文は、氏名などの値を含むことがあるので、残さない�
 import gzip
 import json
 import os
+import re
 import signal
 import sys
 from datetime import datetime, timedelta, timezone
@@ -18,12 +19,18 @@ FOLDER = Path(os.environ.get("AUDIT_DIR", "/audit"))
 JAPAN = timezone(timedelta(hours=9))
 
 
+def refused(message):
+    """断ったときの文から、しようとしたことと、表の名前だけを残す"""
+    found = re.search(r"Cannot (.+?)(?: columns \[.*\] in)? table(?: or view)? \w+\.(\S+)", message)
+    return " ".join(found.groups()) if found else message
+
+
 def query(event):
     """Trino の知らせから、残す項目を選ぶ"""
     about, failure = event["metadata"], event.get("failureInfo") or {}
     error = (failure.get("errorCode") or {}).get("name")
     return {"kind": "query", "query_id": about["queryId"], "who": event["context"]["user"], "error": error,
-            "refused": failure.get("failureMessage") if error == "PERMISSION_DENIED" else None,      # 断った表と列の名前
+            "refused": refused(failure["failureMessage"]) if error == "PERMISSION_DENIED" else None,
             "row_count": event["statistics"]["outputRows"],
             "read_columns": sorted(f"{t['schema']}.{t['table']}.{c['column']}" for t in about.get("tables") or [] for c in t.get("columns") or [])}
 

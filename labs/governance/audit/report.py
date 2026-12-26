@@ -2,7 +2,7 @@
 
     python /app/report.py "SELECT …"
 
-    queries  一つの問い合わせが一行。ts（日本の時刻）、query_id、who、error、refused（断った表と列）、row_count
+    queries  一つの問い合わせが一行。ts（日本の時刻）、query_id、who、error、refused（断った操作と表）、row_count
     lost     OPA の判断はあるのに、Trino からの記録がない問い合わせ。query_id、who
     reads    読んだ列が一行。ts、query_id、who、purpose（名乗った目的）、column_name、class（分類）、shown（隠さずに見せたか）
 """

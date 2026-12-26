@@ -10,7 +10,7 @@ ok "$(labs/dataspec/ds.sh classes | head -1)" "個人：5 列" "列の分類"
 ok "$(q -u analyst "$sql")" "0|1|12" "analyst に見える氏名、年の端数、地域"
 ok "$(q -u support "$sql")" "0|1|2" "support（目的なし）"
 ok "$(q -u support -p inquiry "$sql")" "16438|10|2" "support（目的 inquiry）"
-ok "$(labs/governance/q.sh -u accountant "$sql" | grep -c 'Access Denied')" 1 "accountant への断り"
+ok "$(labs/governance/q.sh -u accountant "$sql" | grep -c '断られました')" 1 "accountant への断り"
 ok "$(k -n lakehouse exec -i deploy/metrics-api -- python - < labs/ch41/wire.py | grep -c 'Trino .*TLSv1.3$')" 1 "Trino の入口の TLS"
 sleep 6
 ok "$(report "SELECT string_agg(DISTINCT who) FROM reads WHERE class = '個人' AND shown")" support "個人の列を、そのまま読んだ利用者"

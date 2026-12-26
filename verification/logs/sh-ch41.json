@@ -1,0 +1,164 @@
+{
+ "steps": {
+  "file": {
+   "command": "cat labs/dataspec/classes.yaml",
+   "exit": 0,
+   "at": "2026-12-26T10:05:25+09:00",
+   "pages": [
+    {
+     "text": "# 列の分類。元の表のすべての列を、どれか一つに入れる。漏れは、道具が断る\n個人:            # その列だけで、だれかが分かる。連絡できる\n  users: [name, email, phone]\n  sellers: [name]                     # 個人の出品者の屋号や氏名が入る\n組み合わせ:      # 組み合わせると、一人に絞れることがある\n  users: [birth_year, registered_on]\n番号:            # 同じ人の行をつなげる。名簿がなければ、だれかは分からない\n  users: [user_id]\n  orders: [order_id, user_id]\n一般:\n  users: [prefecture]\n  orders: [listing_id, seller_id, quantity, item_amount, shipping_fee, tax,\n           total_amount, status, ordered_at, cancelled_at, day]\n  listings: [listing_id, seller_id, title, description, category, price,\n             photos, listed_on]\n  sellers: [seller_id, kind, prefecture, registered_on, sold_count]"
+    }
+   ]
+  },
+  "alone": {
+   "command": "labs/lakehouse/sql.sh labs/ch41/alone.sql",
+   "exit": 0,
+   "at": "2026-12-26T10:05:47+09:00",
+   "pages": [
+    {
+     "text": "shape       groups  alone  smallest\nそのまま    92364   85125  1\n粗くした後  216     0      277"
+    }
+   ]
+  },
+  "classes": {
+   "command": "labs/dataspec/ds.sh classes",
+   "exit": 0,
+   "at": "2026-12-26T10:05:48+09:00",
+   "pages": [
+    {
+     "text": "個人：5 列\n  market.sellers.name\n  internal.users.name\n  internal.users.email\n  internal.users.phone\n  mart.top_sellers.name ← sellers.name\n組み合わせ：2 列\n  internal.users.birth_year\n  internal.users.registered_on\n番号：3 列\n  market.orders.order_id\n  market.orders.user_id\n  internal.users.user_id\n一般：59 列"
+    }
+   ]
+  },
+  "rego": {
+   "command": "cat labs/governance/users.json\nsed -n '/^for_support/,/^}/p; /^hide(/,/^}/p' labs/governance/policy/trino.rego",
+   "exit": 0,
+   "at": "2026-12-26T10:05:48+09:00",
+   "pages": [
+    {
+     "text": "{\n  \"users\": {\n    \"analyst\": {\"role\": \"分析\"},\n    \"support\": {\"role\": \"問合せ\", \"prefectures\": [\"大阪府\", \"兵庫県\"]},\n    \"accountant\": {\"role\": \"経理\"}\n  },\n  \"roles\": {\n    \"分析\": {\"purposes\": [\"analysis\"],\n             \"schemas\": [\"market\", \"mart\", \"internal\"]},\n    \"問合せ\": {\"purposes\": [\"inquiry\"], \"schemas\": [\"market\", \"internal\"]},\n    \"経理\": {\"purposes\": [\"accounting\"], \"schemas\": [\"mart\"]}\n  }\n}\nfor_support if {\n\tpurpose == \"inquiry\"\n\tpurpose in role.purposes\n}\nhide(\"個人\", _) := \"NULL\" if not for_support\n\nhide(\"未分類\", _) := \"NULL\"\n\n# 組み合わせると人が分かる列は、粗くする\nhide(\"組み合わせ\", at) := sprintf(\"%s - %s %% 10\", [c, c]) if {\n\tc := at.columnName\n\tnot for_support\n\tat.columnType in {\"integer\", \"bigint\"}\n}\nhide(\"組み合わせ\", at) := sprintf(\"CAST(date_trunc('year', %s) AS date)\", [c]) if {\n\tc := at.columnName\n\tnot for_support\n\tat.columnType == \"date\"\n}"
+    }
+   ]
+  },
+  "grant": {
+   "command": "grep -nE '^(SPACES|RIGHTS|new)' labs/governance/grant.py\npython3 labs/governance/grant.py",
+   "exit": 0,
+   "at": "2026-12-26T10:05:49+09:00",
+   "pages": [
+    {
+     "text": "12:SPACES = (\"market\", \"internal\", \"mart\")\n13:RIGHTS = (\"NAMESPACE_READ_PROPERTIES\", \"TABLE_LIST\", \"TABLE_READ_PROPERTIES\", \"TABLE_READ_DATA\")\n17:new = reader.grant(\"trino\", \"trino-reader\", SPACES, RIGHTS, [\"NAMESPACE_LIST\"])\n利用者 trino は、market・internal・mart の表を読めます。認証情報を Secret の polaris-trino に保存しました"
+    }
+   ]
+  },
+  "secrets": {
+   "command": "labs/governance/secrets.sh",
+   "exit": 0,
+   "at": "2026-12-26T10:05:51+09:00",
+   "pages": [
+    {
+     "text": "Secret trino（証明書、パスワードの照合用の値、内部の鍵）、trino-ca、trino-users を作りました"
+    }
+   ]
+  },
+  "deploy": {
+   "command": "kubectl create namespace governance\nlabs/governance/policy.sh\ndocker build -q -t shiosai-audit:1 labs/governance/audit >/dev/null\nkind load docker-image shiosai-audit:1 --name shiosai-a >/dev/null 2>&1\nkubectl -n governance apply -f labs/governance/governance.yaml\nkubectl -n lakehouse apply -f labs/governance/trino.yaml\nlabs/governance/wait.sh",
+   "exit": 0,
+   "at": "2026-12-26T10:06:46+09:00",
+   "pages": [
+    {
+     "text": "namespace/governance created\nPASS: 5/5\nconfigmap/opa-policy\nservice/opa created\ndeployment.apps/opa created\nservice/audit created\npersistentvolumeclaim/audit created\ndeployment.apps/audit created\nconfigmap/trino created\nservice/trino created\ndeployment.apps/trino created\ndeployment \"trino\" successfully rolled out\nTrino を使えます"
+    }
+   ]
+  },
+  "opa": {
+   "command": "sed -n '/access-control.properties: |/,/extra-cred/p' \\\n  labs/governance/trino.yaml | sed 's/^    //'",
+   "exit": 0,
+   "at": "2026-12-26T10:06:46+09:00",
+   "pages": [
+    {
+     "text": "  access-control.properties: |\naccess-control.name=opa\nopa.policy.uri=http://opa.governance:8181/v1/data/trino/allow\nopa.policy.row-filters-uri=http://opa.governance:8181/v1/data/trino/rowFilters\nopa.policy.batch-column-masking-uri=http://opa.governance:8181/v1/data/trino/batchColumnMasks\nopa.identity.extra-credentials-keys=purpose"
+    }
+   ]
+  },
+  "people": {
+   "command": "labs/ch41/people.sh",
+   "exit": 0,
+   "at": "2026-12-26T10:06:56+09:00",
+   "pages": [
+    {
+     "text": "● analyst\n user_id | name | birth_year | prefecture \n---------+------+------------+------------\n       1 | NULL |       1960 | 愛知県     \n      15 | NULL |       1990 | 兵庫県     \n(2 rows)\n● support、目的なし\n user_id | name | birth_year | prefecture \n---------+------+------------+------------\n      15 | NULL |       1990 | 兵庫県     \n(1 row)\n● support、目的 inquiry\n user_id |    name     | birth_year | prefecture \n---------+-------------+------------+------------\n      15 | 波多 あおい |       1995 | 兵庫県     \n(1 row)\n● accountant\n断られました：Access Denied: Cannot select from columns [user_id, prefecture, name, birth_year] in table or view shiosai.internal.users\ncommand terminated with exit code 1"
+    }
+   ]
+  },
+  "tricks": {
+   "command": "labs/governance/q.sh -u analyst \"SELECT count(*) AS found\nFROM internal.users WHERE email = 'user1@example.com'\"\nlabs/governance/q.sh -u support -p ads \"SELECT count(name) AS names\nFROM internal.users\"\nlabs/governance/q.sh -u analyst \"DELETE FROM internal.users\"\nlabs/governance/q.sh -u accountant \"SELECT seller_id, name, item_sales\nFROM mart.top_sellers ORDER BY item_sales DESC LIMIT 2\"",
+   "exit": 0,
+   "at": "2026-12-26T10:07:04+09:00",
+   "pages": [
+    {
+     "text": " found \n-------\n     0 \n(1 row)\n names \n-------\n     0 \n(1 row)\n断られました：Access Denied: Cannot delete from table shiosai.internal.users\ncommand terminated with exit code 1\n seller_id | name | item_sales \n-----------+------+------------\n      1501 | NULL | 1258625070 \n      3001 | NULL |  538377830 \n(2 rows)"
+    }
+   ]
+  },
+  "wire": {
+   "command": "kubectl -n lakehouse exec -i deploy/metrics-api -- python - \\\n  < labs/ch41/wire.py",
+   "exit": 0,
+   "at": "2026-12-26T10:07:09+09:00",
+   "pages": [
+    {
+     "text": "経路                          ポート  暗号化\n人 → Trino                   8443    TLSv1.3\n人 → Airflow の画面          8080    なし\n人 → Grafana の画面          3000    なし\nSpark・Trino → Polaris       8181    なし\nSpark・Trino → RustFS        9000    なし\nTrino → OPA                  8181    なし\nTrino・OPA → audit           8000    なし\nKafka の利用者 → ブローカー  9092    なし\nKafka のブローカーどうし      9091    この Pod からはつながらない\nPolaris → PostgreSQL         5432    なし"
+    }
+   ]
+  },
+  "disk": {
+   "command": "labs/metrics/py.sh labs/ch41/disk.py",
+   "exit": 0,
+   "at": "2026-12-26T10:07:11+09:00",
+   "pages": [
+    {
+     "text": "RustFS のディスク：internal.users の 100,000 行を、鍵なしで読めました（氏名 100,000、メール 100,000）\netcd の Secret trino-users：暗号化してありません"
+    }
+   ]
+  },
+  "sse": {
+   "command": "labs/ch41/sse.sh",
+   "exit": 0,
+   "at": "2026-12-26T10:07:13+09:00",
+   "pages": [
+    {
+     "text": "API で読んだ before：暗号化 なし、中身は同じ\nAPI で読んだ after：暗号化 AES256、中身は同じ\nディスクの before：メールアドレスが見えます\nディスクの after：メールアドレスが見えません"
+    }
+   ]
+  },
+  "audit": {
+   "command": "audit() { kubectl -n governance exec deploy/audit -- \\\n  python /app/report.py \"$1\"; }\naudit \"SELECT who, purpose, column_name, count(*) AS times,\n  max(ts) AS last_time\nFROM reads WHERE class = '個人' AND shown GROUP BY ALL ORDER BY ALL\"\naudit \"SELECT who, count(DISTINCT query_id) AS hidden_queries FROM reads\nWHERE class = '個人' AND NOT shown GROUP BY ALL ORDER BY ALL\"\naudit \"SELECT ts, who, refused FROM queries WHERE refused IS NOT NULL\"",
+   "exit": 0,
+   "at": "2026-12-26T10:07:15+09:00",
+   "pages": [
+    {
+     "text": "who      purpose  column_name          times  last_time\nsupport  inquiry  internal.users.name  1      2026-12-26 10:06:54\nwho         hidden_queries\naccountant  1\nanalyst     2\nsupport     2\nts                   who         refused\n2026-12-26 10:06:56  accountant  Access Denied: Cannot select from columns [user_id, prefecture, name, birth_year] in table or view shiosai.internal.users\n2026-12-26 10:07:02  analyst     Access Denied: Cannot delete from table shiosai.internal.users"
+    }
+   ]
+  },
+  "bypass": {
+   "command": "labs/lakehouse/sql.sh \"SELECT count(email) AS emails FROM internal.users\"\naudit \"SELECT count(*) AS from_spark FROM queries WHERE who = 'spark'\"\nkubectl -n lakehouse logs deploy/polaris --since=10m |\n  sed -nE 's/.* - ([a-z]+) \\[.*\"GET .*\\/tables\\/users[?\" ].*/\\1/p' |\n  sort | uniq -c",
+   "exit": 0,
+   "at": "2026-12-26T10:07:35+09:00",
+   "pages": [
+    {
+     "text": "emails\n100000\nfrom_spark\n0\n      2 spark\n      7 trino"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 41",
+   "exit": 0,
+   "at": "2026-12-26T10:08:16+09:00",
+   "pages": [
+    {
+     "text": "OK  列の分類：個人：5 列\nOK  analyst に見える氏名、年の端数、地域：0|1|12\nOK  support（目的なし）：0|1|2\nOK  support（目的 inquiry）：16438|10|2\nOK  accountant への断り：1\nOK  Trino の入口の TLS：1\nOK  個人の列を、そのまま読んだ利用者：support\nOK  前からの利用者 viewer が読めた注文：1000000\nOK  指標の API の gmv（円）：7,853,943,003"
+    }
+   ]
+  }
+ }
+}
