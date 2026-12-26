@@ -11,7 +11,7 @@ import store
 
 
 def run(config):
-    dist.init_process_group("gloo")                     # 相手の宛先は、Trainer が環境変数に入れる
+    dist.init_process_group("gloo")    # 宛先は、環境変数から読む
     rank, world = dist.get_rank(), dist.get_world_size()
     x, y = store.load("train", config["data"])
     net = DistributedDataParallel(m.build(config, x))

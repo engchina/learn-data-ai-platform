@@ -11,7 +11,7 @@ k() { kubectl --context kind-shiosai-a "$@"; }
 k -n ml exec -i deploy/mlflow -- python - < labs/ch44/forget.py 2>/dev/null || true
 labs/airflow/af.sh dags delete train_model -y >/dev/null 2>&1 || true
 k -n airflow exec deploy/airflow-triggerer -c triggerer -- rm -rf logs/dag_id=train_model
-k -n airflow exec -i deploy/airflow-dag-processor -c dag-processor -- python - < labs/ch44/forget_logs.py 2>/dev/null
+k -n airflow exec -i deploy/airflow-triggerer -c triggerer -- python - < labs/ch44/forget_logs.py >/dev/null 2>&1
 k -n ml delete trainjob --all 2>/dev/null || true
 k -n ml delete -f labs/ml/runtime.yaml -f labs/ml/airflow-access.yaml --ignore-not-found 2>/dev/null || true
 helm uninstall kubeflow-trainer -n kubeflow-system --kube-context kind-shiosai-a 2>/dev/null || true

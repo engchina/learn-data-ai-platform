@@ -89,7 +89,8 @@ if __name__ == "__main__":
             work, train_loop_config=config | {"run_id": run.info.run_id},
             scaling_config=train.ScalingConfig(num_workers=config["workers"], resources_per_worker={"CPU": 1}),
             run_config=train.RunConfig(
-                name=run.info.run_id, storage_path=f"{store.BUCKET}/ray", storage_filesystem=store.files(),
+                name=run.info.run_id, storage_filesystem=store.files(),
+                storage_path=f"{store.BUCKET}/ray",
                 checkpoint_config=train.CheckpointConfig(num_to_keep=2),
                 failure_config=train.FailureConfig(max_failures=3)),
         ).fit()

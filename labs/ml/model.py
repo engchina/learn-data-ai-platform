@@ -40,7 +40,8 @@ def build(config, x):
 
 def epoch(model, optimizer, x, y, config, number, rank=0, world=1):
     """データを一巡りする。並べ替えは、回の番号だけで決まる"""
-    order = np.random.default_rng((config["seed"], number)).permutation(len(x))
+    random = np.random.default_rng((config["seed"], number))
+    order = random.permutation(len(x))
     mine, size = order[rank::world], config["batch"] // world
     steps, total = len(x) // world // size, 0.0
     loss_of, started = nn.BCEWithLogitsLoss(), time.perf_counter()
@@ -52,7 +53,8 @@ def epoch(model, optimizer, x, y, config, number, rank=0, world=1):
         loss.backward()         # ワーカーの間で、勾配を平均する
         optimizer.step()
         total += loss.item()
-    return {"train_loss": total / steps, "seconds": time.perf_counter() - started}
+    return {"train_loss": total / steps,
+            "seconds": time.perf_counter() - started}
 
 
 def points(p, y):

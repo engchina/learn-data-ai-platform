@@ -61,7 +61,7 @@ if __name__ == "__main__":
     p.add_argument("--zero", default="")
     args = p.parse_args()
     champion, zero = rc.rollout()["champion"], [z for z in args.zero.split(",") if z]
-    print("割合  新しい版の訪問  失敗  95%の遅さ  予測の平均     買った割合       判定")
+    print("割合  新しい版の訪問  失敗  95%の遅さ  予測の平均   買った割合   判定")
     before = totals()
     kept = None                                       # 100% の段では、一つ前の段の古い版と比べる
     for i, percent in enumerate(STAGES):
@@ -75,7 +75,7 @@ if __name__ == "__main__":
         old, new, ms = kept, grew[args.version], slowest(args.version, took)
         broken = [name for name, good in rules(old, new, ms) if not good]
         show = "  ".join("{:.3f}→{:.3f}".format(*(x[n] / x["visits"] for x in (old, new))) for n in ("score_sum", "bought"))
-        print(f"{percent:>3}%  {new['visits']:>14,.0f}  {new['errors']:>4.0f}  {ms:>5.0f} ミリ秒  {show}  {'×' + '・'.join(broken) if broken else '次へ'}")
+        print(f"{percent:>3}%  {new['visits']:>14,.0f}  {new['errors']:>4.0f}  {ms:>4.0f} ミリ秒  {show}  {'×' + '・'.join(broken) if broken else '次へ'}")
         before = now
         if broken:
             rc.set_rollout(challenger=None, percent=0, zero=[])

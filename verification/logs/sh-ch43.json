@@ -3,7 +3,7 @@
   "data": {
    "command": "uv run -q --python 3.12 --with botocore \\\n  labs/lakehouse/storage.py shiosai-ml mlops\nuv run -q --python 3.12 --with boto3==1.45.8 labs/ml/upload.py\nlabs/ml/secrets.sh",
    "exit": 0,
-   "at": "2026-12-26T11:24:14+09:00",
+   "at": "2026-12-26T12:17:25+09:00",
    "pages": [
     {
      "text": "バケット shiosai-ml：あります\n利用者 mlops：shiosai-ml だけを使えます。キーは Secret の rustfs-mlops\ns3://shiosai-ml/features/d1b6b31bef49/training.parquet  2,318,162 バイト  90b4c1df67c1\ns3://shiosai-ml/features/d1b6b31bef49/training.json  838 バイト  8c690fb9707b\nnamespace/ml created\nsecret/rustfs-mlops created\nsecret/mlflow-db created"
@@ -13,17 +13,17 @@
   "image": {
    "command": "grep -vE '^#|^$' labs/ml/Dockerfile\nlabs/ml/image.sh\nlabs/ml/deploy.sh",
    "exit": 0,
-   "at": "2026-12-26T11:24:17+09:00",
+   "at": "2026-12-26T12:17:29+09:00",
    "pages": [
     {
-     "text": "FROM python:3.12-slim\nRUN apt-get update && apt-get install -y --no-install-recommends wget && rm -rf /var/lib/apt/lists/*\nRUN pip install --no-cache-dir torch==2.16.0+cpu --index-url https://download.pytorch.org/whl/cpu\nRUN pip install --no-cache-dir \"ray[default,train]==2.61.0\" \\\n  mlflow==3.19.0 duckdb==2.0.1 numpy==2.5.5 scikit-learn==1.10.0 \\\n  psycopg2-binary==2.9.13 boto3==1.45.8\nRUN useradd --uid 1000 --create-home ml\nENV PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1\nENV OMP_NUM_THREADS=1 GIT_PYTHON_REFRESH=quiet RAY_COLOR_PREFIX=0 TZ=Asia/Tokyo\nUSER ml\nイメージを配ったノード：4\nconfigmap/ml-code\n載せたファイル：5"
+     "text": "FROM python:3.12-slim\nRUN apt-get update && apt-get install -y --no-install-recommends wget && rm -rf /var/lib/apt/lists/*\nRUN pip install --no-cache-dir torch==2.16.0+cpu --index-url https://download.pytorch.org/whl/cpu\nRUN pip install --no-cache-dir \"ray[default,train]==2.61.0\" \\\n  mlflow==3.19.0 duckdb==2.0.1 numpy==2.5.5 scikit-learn==1.10.0 \\\n  psycopg2-binary==2.9.13 boto3==1.45.8\nRUN useradd --uid 1000 --create-home ml\nENV PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1\nENV OMP_NUM_THREADS=1 GIT_PYTHON_REFRESH=quiet RAY_COLOR_PREFIX=0 TZ=Asia/Tokyo\nUSER ml\nイメージを配ったノード：4\nconfigmap/ml-code\n載せました"
     }
    ]
   },
   "mlflow": {
    "command": "kubectl -n ml apply -f labs/ml/mlflow.yaml\nkubectl -n ml rollout status deploy/mlflow --timeout=5m | tail -1",
    "exit": 0,
-   "at": "2026-12-26T11:24:37+09:00",
+   "at": "2026-12-26T12:17:44+09:00",
    "pages": [
     {
      "text": "service/mlflow-db created\nstatefulset.apps/mlflow-db created\nservice/mlflow created\ndeployment.apps/mlflow created\ndeployment \"mlflow\" successfully rolled out"
@@ -33,7 +33,7 @@
   "ray": {
    "command": "helm repo add kuberay https://ray-project.github.io/kuberay-helm/ \\\n  >/dev/null\nhelm install kuberay-operator kuberay/kuberay-operator \\\n  --version 1.8.0 -n ml --set singleNamespaceInstall=true --wait |\n  grep STATUS\nsed -n '/^spec/,/image/p; /workerGroupSpecs/,/rayStart/p' \\\n  labs/ml/ray.yaml\nkubectl -n ml apply -f labs/ml/ray.yaml\nkubectl -n ml wait raycluster/shiosai-ray --timeout=5m \\\n  --for=condition=RayClusterProvisioned",
    "exit": 0,
-   "at": "2026-12-26T11:25:16+09:00",
+   "at": "2026-12-26T12:18:32+09:00",
    "pages": [
     {
      "text": "STATUS: deployed\nspec:\n  rayVersion: \"2.61.0\"\n  authOptions: {mode: token}              # トークンのない人に、使わせない\n  headGroupSpec:\n    rayStartParams: {num-cpus: \"0\"}       # head では、計算をしない\n    template:\n      spec:\n        automountServiceAccountToken: false\n        volumes: &code [{name: code, configMap: {name: ml-code}}]\n        containers:\n          - name: head\n            image: shiosai-ml:1\n  workerGroupSpecs:\n    - groupName: cpu\n      replicas: 4\n      minReplicas: 4\n      maxReplicas: 4\n      rayStartParams: {}\nraycluster.ray.io/shiosai-ray created\nraycluster.ray.io/shiosai-ray condition met"
@@ -43,7 +43,7 @@
   "epoch": {
    "command": "sed -n '/^def epoch/,/^    return/p' labs/ml/model.py",
    "exit": 0,
-   "at": "2026-12-26T11:25:16+09:00",
+   "at": "2026-12-26T12:18:32+09:00",
    "pages": [
     {
      "text": "def epoch(model, optimizer, x, y, config, number, rank=0, world=1):\n    \"\"\"データを一巡りする。並べ替えは、回の番号だけで決まる\"\"\"\n    order = np.random.default_rng((config[\"seed\"], number)).permutation(len(x))\n    mine, size = order[rank::world], config[\"batch\"] // world\n    steps, total = len(x) // world // size, 0.0\n    loss_of, started = nn.BCEWithLogitsLoss(), time.perf_counter()\n    model.train()\n    for i in range(steps):\n        rows = torch.from_numpy(mine[i * size:(i + 1) * size])\n        loss = loss_of(model(x[rows]), y[rows])\n        optimizer.zero_grad()\n        loss.backward()         # ワーカーの間で、勾配を平均する\n        optimizer.step()\n        total += loss.item()\n    return {\"train_loss\": total / steps, \"seconds\": time.perf_counter() - started}"
@@ -53,57 +53,57 @@
   "workers": {
    "command": "for n in 1 2 4; do\n  labs/ml/ray.sh train.py --name workers-$n --workers $n --epochs 3\ndone\nlabs/ml/runs.sh workers-1 workers-2 workers-4",
    "exit": 0,
-   "at": "2026-12-26T11:28:41+09:00",
+   "at": "2026-12-26T12:22:06+09:00",
    "pages": [
     {
-     "text": "11:25:37  1 回目から始めます（ワーカー 1）\n11:25:52   1 回目  14.0 秒  損失 0.5972  AUC 0.7266\n11:26:08   2 回目  13.9 秒  損失 0.5955  AUC 0.7281\n11:26:24   3 回目  14.1 秒  損失 0.5916  AUC 0.7289\n11:26:27  評価     損失 0.601138  AUC 0.724473\n11:26:36  終わり：72 秒\n11:27:01  1 回目から始めます（ワーカー 2）\n11:27:10   1 回目   7.6 秒  損失 0.5972  AUC 0.7266\n11:27:19   2 回目   7.9 秒  損失 0.5955  AUC 0.7281\n11:27:29   3 回目   7.8 秒  損失 0.5916  AUC 0.7289\n11:27:32  評価     損失 0.601144  AUC 0.724471\n11:27:40  終わり：52 秒\n11:28:05  1 回目から始めます（ワーカー 4）\n11:28:11   1 回目   4.2 秒  損失 0.5972  AUC 0.7266\n11:28:17   2 回目   4.4 秒  損失 0.5955  AUC 0.7281\n11:28:23   3 回目   4.3 秒  損失 0.5916  AUC 0.7289\n11:28:26  評価     損失 0.601157  AUC 0.724478\n11:28:34  終わり：42 秒\n名前        ワーカー  幅×層  学習率  回数  一巡り秒  全体秒  test 損失  test AUC\nworkers-4          4  512×4  0.0003     3       4.3      42     0.6012    0.7245\nworkers-2          2  512×4  0.0003     3       7.8      52     0.6011    0.7245\nworkers-1          1  512×4  0.0003     3      14.1      72     0.6011    0.7245"
+     "text": "12:19:00  1 回目から始めます（ワーカー 1）\n12:19:16   1 回目  14.7 秒  損失 0.5972  AUC 0.7266\n12:19:32   2 回目  14.3 秒  損失 0.5955  AUC 0.7281\n12:19:48   3 回目  14.3 秒  損失 0.5916  AUC 0.7289\n12:19:52  評価     損失 0.601138  AUC 0.724473\n12:20:01  終わり：74 秒\n12:20:25  1 回目から始めます（ワーカー 2）\n12:20:34   1 回目   7.6 秒  損失 0.5972  AUC 0.7266\n12:20:43   2 回目   7.6 秒  損失 0.5955  AUC 0.7281\n12:20:53   3 回目   7.8 秒  損失 0.5916  AUC 0.7289\n12:20:56  評価     損失 0.601144  AUC 0.724471\n12:21:04  終わり：50 秒\n12:21:30  1 回目から始めます（ワーカー 4）\n12:21:36   1 回目   4.2 秒  損失 0.5972  AUC 0.7266\n12:21:41   2 回目   4.2 秒  損失 0.5955  AUC 0.7281\n12:21:47   3 回目   4.2 秒  損失 0.5916  AUC 0.7289\n12:21:51  評価     損失 0.601157  AUC 0.724478\n12:21:59  終わり：42 秒\n名前        ワーカー  幅×層  学習率  回数  一巡り秒  全体秒  test 損失  test AUC\nworkers-4          4  512×4  0.0003     3       4.2      42     0.6012    0.7245\nworkers-2          2  512×4  0.0003     3       7.8      50     0.6011    0.7245\nworkers-1          1  512×4  0.0003     3      14.3      74     0.6011    0.7245"
     }
    ]
   },
   "log": {
-   "command": "sed -n '/set_experiment/,/log_params/p' labs/ch43/app/train.py\ngrep -n '^CODE' labs/ml/store.py | cut -c1-70",
+   "command": "sed -n '/set_experiment/,/log_params/p' labs/ch43/app/train.py\nsed -n '/^PROGRAMS/,/digest/p' labs/ml/store.py",
    "exit": 0,
-   "at": "2026-12-26T11:28:41+09:00",
+   "at": "2026-12-26T12:22:06+09:00",
    "pages": [
     {
-     "text": "    mlflow.set_experiment(\"sold-next-7d\")\n    with mlflow.start_run(run_name=config[\"name\"], tags={\"features\": f.VERSION, \"code\": store.CODE}) as run:\n        mlflow.log_params(config)\n13:CODE = hashlib.sha256(b\"\".join(p.read_bytes() for p in sorted(Path("
+     "text": "    mlflow.set_experiment(\"sold-next-7d\")\n    tags = {\"features\": f.VERSION, \"code\": store.CODE}\n    with mlflow.start_run(run_name=config[\"name\"], tags=tags) as run:\n        mlflow.log_params(config)\nPROGRAMS = sorted(Path(__file__).parent.glob(\"*.py\"))\nCODE = hashlib.sha256(                               # プログラムの版\n    b\"\".join(p.read_bytes() for p in PROGRAMS)).hexdigest()[:12]"
     }
    ]
   },
   "compare": {
    "command": "labs/ml/ray.sh train.py --name linear --depth 0 --lr 0.01 \\\n  --epochs 20 | tail -2\nlabs/ml/ray.sh train.py --name small --width 64 --depth 2 \\\n  --lr 0.001 --epochs 20 | tail -2\nlabs/ml/ray.sh train.py --name large | tail -2\nlabs/ml/runs.sh linear small large",
    "exit": 0,
-   "at": "2026-12-26T11:32:28+09:00",
+   "at": "2026-12-26T12:25:48+09:00",
    "pages": [
     {
-     "text": "11:29:41  評価     損失 0.607197  AUC 0.721384\n11:29:50  終わり：61 秒\n11:30:55  評価     損失 0.600633  AUC 0.724793\n11:31:04  終わり：62 秒\n11:32:11  評価     損失 0.600378  AUC 0.724880\n11:32:21  終わり：64 秒\n名前        ワーカー  幅×層  学習率  回数  一巡り秒  全体秒  test 損失  test AUC\nlarge              4  512×4  0.0003     6       4.4      64     0.6004    0.7249\nsmall              4   64×2   0.001    20       0.2      61     0.6006    0.7248\nlinear             4     なし    0.01    20       0.1      61     0.6072    0.7214"
+     "text": "12:23:05  評価     損失 0.607197  AUC 0.721384\n12:23:13  終わり：59 秒\n12:24:19  評価     損失 0.600633  AUC 0.724793\n12:24:28  終わり：62 秒\n12:25:31  評価     損失 0.600368  AUC 0.724884\n12:25:40  終わり：59 秒\n名前        ワーカー  幅×層  学習率  回数  一巡り秒  全体秒  test 損失  test AUC\nlarge              4  512×4  0.0003     6       4.2      59     0.6004    0.7249\nsmall              4   64×2   0.001    20       0.2      62     0.6006    0.7248\nlinear             4     なし    0.01    20       0.1      59     0.6072    0.7214"
     }
    ]
   },
   "code": {
    "command": "sed -n '/first = 0/,/train.report/p' labs/ch43/app/train.py\ngrep -n 'num_to_keep\\|max_failures\\|storage_path' \\\n  labs/ch43/app/train.py",
    "exit": 0,
-   "at": "2026-12-26T11:32:28+09:00",
+   "at": "2026-12-26T12:25:48+09:00",
    "pages": [
     {
-     "text": "    first = 0\n    if saved := train.get_checkpoint():         # 続きがあれば、そこから\n        with saved.as_directory() as folder:\n            state = torch.load(f\"{folder}/state.pt\")\n        plain(net).load_state_dict(state[\"model\"])\n        optimizer.load_state_dict(state[\"optimizer\"])\n        first = state[\"epoch\"] + 1\n    if rank == 0:\n        valid = store.load(\"valid\")\n        say(f\"{first + 1} 回目から始めます（ワーカー {world}）\")\n    for number in range(first, config[\"epochs\"]):\n        done = m.epoch(net, optimizer, x, y,\n                       config, number, rank, world)\n        with tempfile.TemporaryDirectory() as folder:\n            checkpoint = None\n            if rank == 0:                       # 記録と保存は、一人だけ\n                done |= {f\"valid_{k}\": v for k, v\n                         in m.score(plain(net), *valid).items()}\n                mlflow.log_metrics(done, step=number + 1,\n                                   run_id=config[\"run_id\"])\n                torch.save({\"model\": plain(net).state_dict(),\n                            \"optimizer\": optimizer.state_dict(),\n                            \"epoch\": number}, f\"{folder}/state.pt\")\n                checkpoint = train.Checkpoint.from_directory(folder)\n                say(f\"{number + 1:>2} 回目  {done['seconds']:4.1f} 秒\"\n                    f\"  損失 {done['valid_loss']:.4f}\"\n                    f\"  AUC {done['valid_auc']:.4f}\")\n            train.report(done, checkpoint=checkpoint)\n91:                name=run.info.run_id, storage_path=f\"{store.BUCKET}/ray\", storage_filesystem=store.files(),\n92:                checkpoint_config=train.CheckpointConfig(num_to_keep=2),\n93:                failure_config=train.FailureConfig(max_failures=3)),"
+     "text": "    first = 0\n    if saved := train.get_checkpoint():         # 続きがあれば、そこから\n        with saved.as_directory() as folder:\n            state = torch.load(f\"{folder}/state.pt\")\n        plain(net).load_state_dict(state[\"model\"])\n        optimizer.load_state_dict(state[\"optimizer\"])\n        first = state[\"epoch\"] + 1\n    if rank == 0:\n        valid = store.load(\"valid\")\n        say(f\"{first + 1} 回目から始めます（ワーカー {world}）\")\n    for number in range(first, config[\"epochs\"]):\n        done = m.epoch(net, optimizer, x, y,\n                       config, number, rank, world)\n        with tempfile.TemporaryDirectory() as folder:\n            checkpoint = None\n            if rank == 0:                       # 記録と保存は、一人だけ\n                done |= {f\"valid_{k}\": v for k, v\n                         in m.score(plain(net), *valid).items()}\n                mlflow.log_metrics(done, step=number + 1,\n                                   run_id=config[\"run_id\"])\n                torch.save({\"model\": plain(net).state_dict(),\n                            \"optimizer\": optimizer.state_dict(),\n                            \"epoch\": number}, f\"{folder}/state.pt\")\n                checkpoint = train.Checkpoint.from_directory(folder)\n                say(f\"{number + 1:>2} 回目  {done['seconds']:4.1f} 秒\"\n                    f\"  損失 {done['valid_loss']:.4f}\"\n                    f\"  AUC {done['valid_auc']:.4f}\")\n            train.report(done, checkpoint=checkpoint)\n92:                name=run.info.run_id, storage_path=f\"{store.BUCKET}/ray\", storage_filesystem=store.files(),\n93:                checkpoint_config=train.CheckpointConfig(num_to_keep=2),\n94:                failure_config=train.FailureConfig(max_failures=3)),"
     }
    ]
   },
   "stop": {
    "command": "cat labs/ch43/stop.sh | sed -n '/^labs/,$p'\nlabs/ch43/stop.sh\nlabs/ml/runs.sh large stopped",
    "exit": 0,
-   "at": "2026-12-26T11:34:24+09:00",
+   "at": "2026-12-26T12:27:40+09:00",
    "pages": [
     {
-     "text": "labs/ml/ray.sh train.py --name stopped --epochs 6 |\n  grep --line-buffered -v 'Error: ' | while IFS= read -r line; do\n  echo \"$line\"\n  if [[ $line == *\" 3 回目 \"* && ! $done ]]; then\n    done=1; pod=$(k get pod -l ray.io/node-type=worker -o name | tail -1)\n    k delete \"$pod\" --grace-period=0 --force >/dev/null 2>&1\n    echo \"$(date +%T)  ---- ワーカーの Pod を一つ止めました ----\"\n  fi\ndone\n11:32:49  1 回目から始めます（ワーカー 4）\n11:32:55   1 回目   4.4 秒  損失 0.5972  AUC 0.7266\n11:33:01   2 回目   4.3 秒  損失 0.5955  AUC 0.7281\n11:33:07   3 回目   4.4 秒  損失 0.5916  AUC 0.7289\n11:33:09  ---- ワーカーの Pod を一つ止めました ----\n[FailurePolicy] RETRY\n  Source: worker group\n  Error count: 1 (max allowed: 3)\n11:33:45  4 回目から始めます（ワーカー 4）\n11:33:52   4 回目   4.6 秒  損失 0.5899  AUC 0.7291\n11:33:58   5 回目   4.4 秒  損失 0.5921  AUC 0.7292\n11:34:04   6 回目   4.3 秒  損失 0.5910  AUC 0.7292\n11:34:07  評価     損失 0.600371  AUC 0.724880\n11:34:17  終わり：101 秒\n名前        ワーカー  幅×層  学習率  回数  一巡り秒  全体秒  test 損失  test AUC\nstopped            4  512×4  0.0003     6       4.3     101     0.6004    0.7249\nlarge              4  512×4  0.0003     6       4.4      64     0.6004    0.7249"
+     "text": "labs/ml/ray.sh train.py --name stopped --epochs 6 |\n  grep --line-buffered -v 'Error: ' | while IFS= read -r line; do\n  echo \"$line\"\n  if [[ $line == *\" 3 回目 \"* && ! $done ]]; then\n    done=1; pod=$(k get pod -l ray.io/node-type=worker -o name | tail -1)\n    k delete \"$pod\" --grace-period=0 --force >/dev/null 2>&1\n    echo \"$(date +%T)  ---- ワーカーの Pod を一つ止めました ----\"\n  fi\ndone\n12:26:09  1 回目から始めます（ワーカー 4）\n12:26:15   1 回目   4.5 秒  損失 0.5972  AUC 0.7266\n12:26:21   2 回目   4.4 秒  損失 0.5955  AUC 0.7281\n12:26:27   3 回目   4.3 秒  損失 0.5916  AUC 0.7289\n12:26:29  ---- ワーカーの Pod を一つ止めました ----\n[FailurePolicy] RETRY\n  Source: worker group\n  Error count: 1 (max allowed: 3)\n12:27:04  4 回目から始めます（ワーカー 4）\n12:27:10   4 回目   4.3 秒  損失 0.5899  AUC 0.7291\n12:27:16   5 回目   4.4 秒  損失 0.5921  AUC 0.7292\n12:27:22   6 回目   4.3 秒  損失 0.5910  AUC 0.7292\n12:27:25  評価     損失 0.600371  AUC 0.724880\n12:27:33  終わり：97 秒\n名前        ワーカー  幅×層  学習率  回数  一巡り秒  全体秒  test 損失  test AUC\nstopped            4  512×4  0.0003     6       4.3      97     0.6004    0.7249\nlarge              4  512×4  0.0003     6       4.2      59     0.6004    0.7249"
     }
    ]
   },
   "check": {
    "command": "./labctl check 43",
    "exit": 0,
-   "at": "2026-12-26T11:34:27+09:00",
+   "at": "2026-12-26T12:27:44+09:00",
    "pages": [
     {
      "text": "OK  動いているワーカー：4\nOK  トークンのない人への答え：401\nOK  ワーカーの数を変えたときの、AUC の種類：1\nOK  止めて再開したモデルの、損失と AUC：0.6004 0.7249"

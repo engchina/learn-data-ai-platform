@@ -21,4 +21,4 @@ with kube.forward("rustfs-svc", 9000) as url:
     for name in sys.argv[1:] or ("training.parquet", "training.json"):
         body = (here / name).read_bytes()
         s3.put_object(Bucket="shiosai-ml", Key=f"features/{version}/{name}", Body=body)
-        print(f"s3://shiosai-ml/features/{version}/{name}  {len(body):,} バイト  {hashlib.sha256(body).hexdigest()[:12]}")
+        print(f"features/{version}/{name}  {len(body):,} バイト  {hashlib.sha256(body).hexdigest()[:8]}")

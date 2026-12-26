@@ -3,17 +3,17 @@
   "trainer": {
    "command": "helm install kubeflow-trainer \\\n  oci://ghcr.io/kubeflow/charts/kubeflow-trainer --version 2.4.0 \\\n  -n kubeflow-system --create-namespace --wait 2>/dev/null |\n  grep STATUS\nkubectl -n kubeflow-system get deploy",
    "exit": 0,
-   "at": "2026-12-26T11:54:05+09:00",
+   "at": "2026-12-26T12:29:15+09:00",
    "pages": [
     {
-     "text": "STATUS: deployed\nNAME                                  READY   UP-TO-DATE   AVAILABLE   AGE\njobset-controller                     1/1     1            1           25s\nkubeflow-trainer-controller-manager   1/1     1            1           25s"
+     "text": "STATUS: deployed\nNAME                                  READY   UP-TO-DATE   AVAILABLE   AGE\njobset-controller                     1/1     1            1           19s\nkubeflow-trainer-controller-manager   1/1     1            1           19s"
     }
    ]
   },
   "yaml": {
    "command": "sed -n '/^spec/,/containers/p' labs/ml/runtime.yaml\nsed -n '/^spec/,$p' labs/ch44/trainjob.yaml",
    "exit": 0,
-   "at": "2026-12-26T11:54:05+09:00",
+   "at": "2026-12-26T12:29:15+09:00",
    "pages": [
     {
      "text": "spec:\n  mlPolicy:\n    numNodes: 2                    # Pod の数。ジョブごとに変えられる\n    torch: {}                      # torchrun に渡す番号と宛先を、Pod に入れる\n  template:\n    spec:\n      ttlSecondsAfterFinished: 86400\n      replicatedJobs:\n        - name: node\n          template:\n            metadata:\n              labels: {trainer.kubeflow.org/trainjob-ancestor-step: trainer}\n            spec:\n              backoffLimit: 2\n              template:\n                spec:\n                  automountServiceAccountToken: false\n                  volumes: [{name: code, configMap: {name: ml-code}}]\n                  containers:\nspec:\n  runtimeRef: {name: shiosai-torch, kind: TrainingRuntime}\n  activeDeadlineSeconds: 900       # 15 分で終わらなければ、止める\n  trainer:\n    numNodes: 2\n    command: [torchrun, /app/job.py]\n    args: [--key, by-hand, --width, \"64\", --depth, \"2\"]"
@@ -23,17 +23,17 @@
   "job": {
    "command": "sed -n '/^def run/,/DistributedDataParallel/p' labs/ch44/app/job.py\nlabs/ml/deploy.sh\nkubectl -n ml apply -f labs/ml/runtime.yaml -f labs/ch44/trainjob.yaml\nkubectl -n ml wait trainjob/by-hand --for=condition=Complete \\\n  --timeout=5m\nkubectl -n ml get trainjob\nkubectl -n ml get pods -l jobset.sigs.k8s.io/jobset-name=by-hand\nkubectl -n ml logs job/by-hand-node-0 --all-pods=true 2>/dev/null |\n  grep -o '[0-9]* つの Pod.*'",
    "exit": 0,
-   "at": "2026-12-26T11:54:40+09:00",
+   "at": "2026-12-26T12:29:36+09:00",
    "pages": [
     {
-     "text": "def run(config):\n    dist.init_process_group(\"gloo\")                     # 相手の宛先は、Trainer が環境変数に入れる\n    rank, world = dist.get_rank(), dist.get_world_size()\n    x, y = store.load(\"train\", config[\"data\"])\n    net = DistributedDataParallel(m.build(config, x))\nconfigmap/ml-code\n載せました\ntrainingruntime.trainer.kubeflow.org/shiosai-torch created\ntrainjob.trainer.kubeflow.org/by-hand created\ntrainjob.trainer.kubeflow.org/by-hand condition met\nNAME      STATE      AGE\nby-hand   Complete   33s\nNAME                     READY   STATUS      RESTARTS   AGE\nby-hand-node-0-0-jmsjm   0/1     Completed   0          34s\nby-hand-node-0-1-z8n2s   0/1     Completed   0          34s\n2 つの Pod で 12 回、一巡り 0.3 秒。valid の損失 0.5912、AUC 0.7288"
+     "text": "def run(config):\n    dist.init_process_group(\"gloo\")                     # 相手の宛先は、Trainer が環境変数に入れる\n    rank, world = dist.get_rank(), dist.get_world_size()\n    x, y = store.load(\"train\", config[\"data\"])\n    net = DistributedDataParallel(m.build(config, x))\nconfigmap/ml-code\n載せました\ntrainingruntime.trainer.kubeflow.org/shiosai-torch created\ntrainjob.trainer.kubeflow.org/by-hand created\ntrainjob.trainer.kubeflow.org/by-hand condition met\nNAME      STATE      AGE\nby-hand   Complete   20s\nNAME                     READY   STATUS      RESTARTS   AGE\nby-hand-node-0-0-pgk48   0/1     Completed   0          20s\nby-hand-node-0-1-ggskq   0/1     Completed   0          20s\n2 つの Pod で 12 回、一巡り 0.2 秒。valid の損失 0.5912、AUC 0.7288"
     }
    ]
   },
   "dag": {
    "command": "sed -n '/^    @task$/,$p' labs/airflow/dags/train_model.py",
    "exit": 0,
-   "at": "2026-12-26T11:54:40+09:00",
+   "at": "2026-12-26T12:29:36+09:00",
    "pages": [
     {
      "text": "    @task\n    def train(params=None, run_id=None):\n        \"\"\"学習ジョブを頼む。同じ実行なら、同じ名前になる\"\"\"\n        name = \"train-\" + hashlib.sha256(run_id.encode()).hexdigest()[:10]\n        args = [\"--key\", run_id, *(str(x) for k, v in params.items()\n                                   for x in (f\"--{k}\", v))]\n        body = {\n            \"apiVersion\": \"trainer.kubeflow.org/v1alpha1\",\n            \"kind\": \"TrainJob\", \"metadata\": {\"name\": name},\n            \"spec\": {\n                \"runtimeRef\": {\"name\": \"shiosai-torch\",\n                               \"kind\": \"TrainingRuntime\"},\n                \"activeDeadlineSeconds\": 900,\n                \"trainer\": {\"command\": [\"torchrun\", \"/app/job.py\"],\n                            \"args\": args}}}\n        try:\n            trainjobs().create_namespaced_custom_object(**KIND, body=body)\n            print(f\"学習ジョブ {name} を頼みました\")\n        except kubernetes.client.ApiException as e:\n            if e.status != 409:\n                raise\n            print(f\"学習ジョブ {name} は、もうあります\")\n        return name\n\n    @task.sensor(mode=\"reschedule\", poke_interval=15, timeout=1200)\n    def wait(name):\n        \"\"\"終わるまで待つ。待つ間は、Pod を持たない\"\"\"\n        job = trainjobs().get_namespaced_custom_object(**KIND, name=name)\n        now = {c[\"type\"]: c for c in job.get(\"status\", {}).get(\n            \"conditions\", []) if c[\"status\"] == \"True\"}\n        if \"Failed\" in now:\n            raise RuntimeError(now[\"Failed\"].get(\"message\", \"失敗\"))\n        return \"Complete\" in now\n\n    checked = program(\"check\", \"--data\", DATA, retries=0)\n    job = train()\n    finished = wait(job)\n    evaluated = program(\"evaluate\", \"--key\", KEY, \"--data\", DATA)\n    # 基準に届かないときは、失敗ではなく、スキップにする\n    judged = program(\"judge\", \"--key\", KEY, skip_on_exit_code=99)\n    registered = program(\"register\", \"--key\", KEY)\n    checked >> job\n    finished >> evaluated >> judged >> registered"
@@ -43,7 +43,7 @@
   "access": {
    "command": "sed -n '/^rules/,/^---/p' labs/ml/airflow-access.yaml | sed '$d'\nkubectl -n ml apply -f labs/ml/airflow-access.yaml\nlabs/airflow/deploy.sh | tail -1\nlabs/airflow/af.sh dags unpause train_model >/dev/null",
    "exit": 0,
-   "at": "2026-12-26T11:54:49+09:00",
+   "at": "2026-12-26T12:29:45+09:00",
    "pages": [
     {
      "text": "rules:\n  - apiGroups: [\"\"]\n    resources: [pods]\n    verbs: [create, get, list, watch, patch, delete]\n  - {apiGroups: [\"\"], resources: [pods/log], verbs: [get]}\n  - {apiGroups: [\"\"], resources: [events], verbs: [list, watch]}\n  - apiGroups: [trainer.kubeflow.org]\n    resources: [trainjobs]\n    verbs: [create, get]\nrole.rbac.authorization.k8s.io/airflow-train created\nrolebinding.rbac.authorization.k8s.io/airflow-train created\n載せました"
@@ -53,17 +53,17 @@
   "linear": {
    "command": "labs/ch44/run.sh linear '{\"depth\": 0, \"lr\": 0.01}'",
    "exit": 0,
-   "at": "2026-12-26T11:57:03+09:00",
+   "at": "2026-12-26T12:31:53+09:00",
    "pages": [
     {
-     "text": "check（success）\n  OK  特徴量の定義の版が違う：0\n  OK  出品と時点の重複：0\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\n  OK  特徴量の定義の版が違う：0\n  OK  出品と時点の重複：0\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\n  OK  特徴量の定義の版が違う：0\n  OK  出品と時点の重複：0\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\n  OK  特徴量の定義の版が違う：0\n  OK  出品と時点の重複：0\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\ntrain（success）\n  学習ジョブ train-7f2fe580ed を頼みました\n  学習ジョブ train-7f2fe580ed を頼みました\nwait（success）\nevaluate（success）\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  None\n  test：損失 0.6072、AUC 0.7211（110,877 行）\n  sale：損失 0.5606、AUC 0.7362（58,206 行）\njudge（success）\n  OK  test の AUC が 0.720 以上\n  OK  test の損失が 0.610 以下\n  OK  test の AUC が 0.735 以下（良すぎない）\n  OK  いまのモデルより、損失が悪くない\nregister（success）\n  sold-next-7d の版 1 を登録しました。別名は champion"
+     "text": "check（success）\n  OK  特徴量の定義の版が違う：0\n  OK  出品と時点の重複：0\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\ntrain（success）\n  学習ジョブ train-7f2fe580ed を頼みました\nwait（success）\nevaluate（success）\n  test：損失 0.6072、AUC 0.7211（110,877 行）\n  sale：損失 0.5606、AUC 0.7362（58,206 行）\njudge（success）\n  OK  test の AUC が 0.720 以上\n  OK  test の損失が 0.610 以下\n  OK  test の AUC が 0.735 以下（良すぎない）\n  OK  いまのモデルより、損失が悪くない\nregister（success）\n  sold-next-7d の版 1 を登録しました。別名は champion"
     }
    ]
   },
   "rules": {
    "command": "sed -n '/^RULES/,/^]/p' labs/ch44/app/pipeline.py",
    "exit": 0,
-   "at": "2026-12-26T11:57:03+09:00",
+   "at": "2026-12-26T12:31:53+09:00",
    "pages": [
     {
      "text": "RULES = [                    # new は新しいモデル、now はいまのモデルの点\n    (\"test の AUC が 0.720 以上\",\n     lambda new, now: new[\"test_auc\"] >= 0.720),\n    (\"test の損失が 0.610 以下\",\n     lambda new, now: new[\"test_loss\"] <= 0.610),\n    (\"test の AUC が 0.735 以下（良すぎない）\",\n     lambda new, now: new[\"test_auc\"] <= 0.735),\n    (\"いまのモデルより、損失が悪くない\",\n     lambda new, now: not now or new[\"test_loss\"] <= now[\"test_loss\"]),\n]"
@@ -73,37 +73,37 @@
   "small": {
    "command": "labs/ch44/run.sh small '{\"depth\": 2, \"width\": 64}' \\\n  evaluate judge register",
    "exit": 0,
-   "at": "2026-12-26T11:59:32+09:00",
+   "at": "2026-12-26T12:33:59+09:00",
    "pages": [
     {
-     "text": "evaluate（success）\n  test：損失 0.6005、AUC 0.7245（110,877 行）\n  sale：損失 0.5596、AUC 0.7402（58,206 行）\n  test：損失 0.6005、AUC 0.7245（110,877 行）\n  sale：損失 0.5596、AUC 0.7402（58,206 行）\njudge（success）\n  OK  test の AUC が 0.720 以上\n  OK  test の損失が 0.610 以下\n  OK  test の AUC が 0.735 以下（良すぎない）\n  OK  いまのモデルより、損失が悪くない\n  OK  test の AUC が 0.720 以上\n  OK  test の損失が 0.610 以下\n  OK  test の AUC が 0.735 以下（良すぎない）\n  OK  いまのモデルより、損失が悪くない\nregister（success）\n  sold-next-7d の版 2 を登録しました。別名は challenger\n  sold-next-7d の版 2 を登録しました。別名は challenger"
+     "text": "evaluate（success）\n  test：損失 0.6005、AUC 0.7245（110,877 行）\n  sale：損失 0.5596、AUC 0.7402（58,206 行）\njudge（success）\n  OK  test の AUC が 0.720 以上\n  OK  test の損失が 0.610 以下\n  OK  test の AUC が 0.735 以下（良すぎない）\n  OK  いまのモデルより、損失が悪くない\nregister（success）\n  sold-next-7d の版 2 を登録しました。別名は challenger"
     }
    ]
   },
   "short": {
    "command": "labs/ch44/run.sh short '{\"epochs\": 1}' evaluate judge register",
    "exit": 0,
-   "at": "2026-12-26T12:01:19+09:00",
+   "at": "2026-12-26T12:35:47+09:00",
    "pages": [
     {
-     "text": "evaluate（success）\n  test：損失 0.6349、AUC 0.6975（110,877 行）\n  sale：損失 0.5827、AUC 0.7131（58,206 行）\n  test：損失 0.6349、AUC 0.6975（110,877 行）\n  sale：損失 0.5827、AUC 0.7131（58,206 行）\njudge（skipped）\n  NG  test の AUC が 0.720 以上\n  NG  test の損失が 0.610 以下\n  OK  test の AUC が 0.735 以下（良すぎない）\n  NG  いまのモデルより、損失が悪くない\n  登録しません\n  NG  test の AUC が 0.720 以上\n  NG  test の損失が 0.610 以下\n  OK  test の AUC が 0.735 以下（良すぎない）\n  NG  いまのモデルより、損失が悪くない\n  登録しません\nregister（skipped）"
+     "text": "evaluate（success）\n  test：損失 0.6349、AUC 0.6975（110,877 行）\n  sale：損失 0.5827、AUC 0.7131（58,206 行）\njudge（skipped）\n  NG  test の AUC が 0.720 以上\n  NG  test の損失が 0.610 以下\n  OK  test の AUC が 0.735 以下（良すぎない）\n  NG  いまのモデルより、損失が悪くない\n  登録しません\nregister（skipped）"
     }
    ]
   },
   "bad": {
    "command": "uv run -q --python 3.12 --with duckdb==2.0.1 labs/ch44/bad_data.py\nuv run -q --python 3.12 --with boto3==1.45.8 labs/ml/upload.py \\\n  doubled.parquet leaky.parquet\nlabs/ch44/run.sh doubled '{\"data\": \"doubled\"}'\nlabs/ch44/run.sh leaky '{\"data\": \"leaky\"}'",
    "exit": 0,
-   "at": "2026-12-26T12:03:40+09:00",
+   "at": "2026-12-26T12:38:09+09:00",
    "pages": [
     {
-     "text": "doubled.parquet と leaky.parquet を作りました\ns3://shiosai-ml/features/d1b6b31bef49/doubled.parquet  4,338,291 バイト  d85c5c881a19\ns3://shiosai-ml/features/d1b6b31bef49/leaky.parquet  4,452,318 バイト  9fa164eee239\ncheck（failed）\n  OK  特徴量の定義の版が違う：0\n  NG  出品と時点の重複：500\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\n  学習データを使えません\n  OK  特徴量の定義の版が違う：0\n  NG  出品と時点の重複：500\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\n  学習データを使えません\ntrain（upstream_failed）\nwait（upstream_failed）\nevaluate（upstream_failed）\njudge（upstream_failed）\nregister（upstream_failed）\ncheck（success）\n  OK  特徴量の定義の版が違う：0\n  OK  出品と時点の重複：0\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\n  OK  特徴量の定義の版が違う：0\n  OK  出品と時点の重複：0\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\ntrain（success）\n  学習ジョブ train-75b9c8150c を頼みました\n  学習ジョブ train-75b9c8150c を頼みました\nwait（success）\nevaluate（success）\n  test：損失 0.5827、AUC 0.7425（110,877 行）\n  sale：損失 0.5732、AUC 0.7507（58,206 行）\n  test：損失 0.5827、AUC 0.7425（110,877 行）\n  sale：損失 0.5732、AUC 0.7507（58,206 行）\njudge（skipped）\n  OK  test の AUC が 0.720 以上\n  OK  test の損失が 0.610 以下\n  NG  test の AUC が 0.735 以下（良すぎない）\n  OK  いまのモデルより、損失が悪くない\n  登録しません\n  OK  test の AUC が 0.720 以上\n  OK  test の損失が 0.610 以下\n  NG  test の AUC が 0.735 以下（良すぎない）\n  OK  いまのモデルより、損失が悪くない\n  登録しません\nregister（skipped）"
+     "text": "doubled.parquet と leaky.parquet を作りました\ns3://shiosai-ml/features/d1b6b31bef49/doubled.parquet  4,338,291 バイト  d85c5c881a19\ns3://shiosai-ml/features/d1b6b31bef49/leaky.parquet  4,452,318 バイト  9fa164eee239\ncheck（failed）\n  OK  特徴量の定義の版が違う：0\n  NG  出品と時点の重複：500\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\n  学習データを使えません\ntrain（upstream_failed）\nwait（upstream_failed）\nevaluate（upstream_failed）\njudge（upstream_failed）\nregister（upstream_failed）\ncheck（success）\n  OK  特徴量の定義の版が違う：0\n  OK  出品と時点の重複：0\n  OK  空の値がある行：0\n  OK  学習より前の評価：0\n  OK  売れた割合が 0.4〜0.8 の外の組：0\ntrain（success）\n  学習ジョブ train-75b9c8150c を頼みました\nwait（success）\nevaluate（success）\n  test：損失 0.5827、AUC 0.7425（110,877 行）\n  sale：損失 0.5732、AUC 0.7507（58,206 行）\njudge（skipped）\n  OK  test の AUC が 0.720 以上\n  OK  test の損失が 0.610 以下\n  NG  test の AUC が 0.735 以下（良すぎない）\n  OK  いまのモデルより、損失が悪くない\n  登録しません\nregister（skipped）"
     }
    ]
   },
   "registry": {
    "command": "labs/ch44/registry.sh",
    "exit": 0,
-   "at": "2026-12-26T12:03:42+09:00",
+   "at": "2026-12-26T12:38:11+09:00",
    "pages": [
     {
      "text": "版  別名        元の実行  test 損失  test AUC  特徴量の版\n 1  champion    linear       0.6072    0.7211  d1b6b31bef49\n 2  challenger  small        0.6005    0.7245  d1b6b31bef49"
@@ -113,10 +113,10 @@
   "check": {
    "command": "./labctl check 44",
    "exit": 0,
-   "at": "2026-12-26T12:03:45+09:00",
+   "at": "2026-12-26T12:38:15+09:00",
    "pages": [
     {
-     "text": "OK  学習ジョブ by-hand が終わった：True\nOK  基準を満たした二つの登録：success success\nOK  基準に届かない、または良すぎる二つの登録：skipped skipped\nOK  行が重なったデータの学習：upstream_failed\nOK  登録した版と別名：1champion 2challenger"
+     "text": "OK  学習ジョブ by-hand が終わった：True\nOK  基準を満たした二つの登録：success success\nOK  基準に届かない、または良すぎる二つの登録：skipped skipped\nOK  行が重なったデータの学習：upstream_failed\nOK  登録した版と、元の実行：1linear 2small"
     }
    ]
   }

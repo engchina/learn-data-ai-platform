@@ -1,0 +1,11 @@
+{
+ "ch43/01_ray-dashboard.png": {"boxes": [
+   {"box": [192, 552, 412, 940], "badge": "left"},
+   {"box": [858, 566, 1152, 926], "badge": "right"}],
+   "crop": [0, 0, 1568, 1000]},
+ "ch43/02_mlflow-runs.png": {"boxes": [
+   {"box": [298, 116, 353, 150], "badge": "top"},
+   {"box": [286, 244, 316, 484], "badge": "left"},
+   {"box": [588, 320, 884, 714], "badge": "left"},
+   {"box": [588, 725, 884, 1118], "badge": "left"}]}
+}

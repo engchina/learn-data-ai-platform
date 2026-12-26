@@ -1,0 +1,10 @@
+{
+ "ch44/01_training-dag.png": {"boxes": [
+   {"box": [314, 168, 562, 815], "badge": "right"},
+   {"box": [1132, 276, 1268, 330], "badge": "right"}],
+   "crop": [0, 0, 1568, 850]},
+ "ch44/02_model-registry.png": {"boxes": [
+   {"box": [1042, 402, 1170, 528], "badge": "right"},
+   {"box": [790, 402, 972, 578], "badge": "left"}],
+   "crop": [0, 0, 1568, 660]}
+}
