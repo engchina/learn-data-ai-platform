@@ -23,7 +23,7 @@ asked = read(f"max by ({KEY}) (cost_pod_requested)")
 used = read(f"max by ({KEY}) (max_over_time(cost_pod_used[{hours}h]))")
 rows = []
 for (what, space, pod), cpu in asked.items():
-    if what == "cpu" and space != "shop":
+    if what == "cpu":
         memory = "memory", space, pod
         spare = max(0, cpu - used.get((what, space, pod), 0)), max(0, asked[memory] - used.get(memory, 0))
         yen = [spare[0] * RATE["cpu_core_hour"] * RATE["hours_per_month"], spare[1] * RATE["memory_gb_hour"] * RATE["hours_per_month"]]
