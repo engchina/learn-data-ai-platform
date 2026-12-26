@@ -23,9 +23,9 @@ def save_secret(name, **values):
 
 
 @contextlib.contextmanager
-def forward(service, port):
+def forward(service, port, space="lakehouse"):
     """クラスターの中の Service に、この端末からつなぐ。URL を返す"""
-    p = subprocess.Popen([*K, "port-forward", f"svc/{service}", f":{port}"], stdout=subprocess.PIPE, text=True)
+    p = subprocess.Popen([*K, "-n", space, "port-forward", f"svc/{service}", f":{port}"], stdout=subprocess.PIPE, text=True)
     try:
         yield "http://127.0.0.1:" + p.stdout.readline().split("127.0.0.1:")[1].split()[0]
     finally:

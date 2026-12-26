@@ -47,11 +47,18 @@ with DAG(
 '''
 
 
-def plan(specs, tables):
+def checks(spec):
+    """公開する前の検査。軸が空の行は、仕様に書かなくても必ず調べる"""
+    keys = [n for n, c in spec.columns.items() if c.how[0] in ("key", "month")]
+    return {f"{k} が空でない": f"{k} IS NOT NULL" for k in keys} | spec.checks
+
+
+def plan(specs, tables, audit=False):
     """Spark のプログラム（labs/airflow/jobs/dataset.py）が読む計画"""
     return {n: {"table": tables[n].table, "partition": specs[n].partition,
                 "monthly": bool(specs[n].partition) and specs[n].columns[specs[n].partition].how[0] == "month",
-                "create": create(specs[n], tables), "sql": select(specs[n], tables)} for n in ordered(specs)}
+                "create": create(specs[n], tables), "sql": select(specs[n], tables)}
+            | ({"checks": checks(specs[n])} if audit else {}) for n in ordered(specs)}
 
 
 def bundles(specs):
@@ -64,7 +71,7 @@ def bundles(specs):
     return groups
 
 
-def dag(specs, space="mart", groups=None):
+def dag(specs, space="mart", groups=None, lineage=False):
     groups = groups or {n: [n] for n in ordered(specs)}
     body, arrows, home = [], [], {n: g for g, names in groups.items() for n in names}
     for g, names in groups.items():
@@ -73,11 +80,12 @@ def dag(specs, space="mart", groups=None):
         before = sorted({home[i] for n in names for i in specs[n].inputs if i in specs} - {g})
         if before:
             arrows.append(f"    {before[0] if len(before) == 1 else '[' + ', '.join(before) + ']'} >> {g}")
-    return HEAD.replace("@SPACE@", space) + "\n".join(body + arrows) + "\n"
+    head = HEAD.replace('program="dataset.py",', 'program="dataset.py",\n        lineage=True,') if lineage else HEAD
+    return head.replace("@SPACE@", space) + "\n".join(body + arrows) + "\n"
 
 
-def write(specs, tables, space, bundle=False):
-    for path, text in ((AIRFLOW / "jobs/datasets.json", json.dumps(plan(specs, tables), ensure_ascii=False, indent=1) + "\n"),
-                       (AIRFLOW / "dags/datasets.py", dag(specs, space, bundles(specs) if bundle else None))):
+def write(specs, tables, space, bundle=False, audit=False, lineage=False):
+    for path, text in ((AIRFLOW / "jobs/datasets.json", json.dumps(plan(specs, tables, audit), ensure_ascii=False, indent=1) + "\n"),
+                       (AIRFLOW / "dags/datasets.py", dag(specs, space, bundles(specs) if bundle else None, lineage))):
         path.write_text(text)
         print(f"{path.relative_to(HERE.parents[1])}：{len(text.splitlines())} 行")

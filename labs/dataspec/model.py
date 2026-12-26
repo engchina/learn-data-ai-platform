@@ -1,5 +1,5 @@
 """データセットの仕様 DatasetSpec の形と検査"""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Literal
@@ -45,6 +45,7 @@ class DatasetSpec(Strict):
     where: list[str] = []               # 条件。すべてを満たす行だけを使う
     partition: str | None = None        # 分けて入れ替える列。なければ、毎回すべてを作り直す
     columns: dict[str, Column]
+    checks: dict[str, str] = {}         # 公開する前に、すべての行が満たすこと。{名前: 条件}
 
     @property
     def inputs(self):
@@ -58,6 +59,7 @@ class Table:
     columns: dict[str, str]             # {列: 型}
     time: str | None = None
     unique: str | None = None
+    checks: dict[str, str] = field(default_factory=dict)
 
 
 def sources():
@@ -102,6 +104,13 @@ def shape(spec, tables, space="mart"):
                     wrong.append(f"条件の {c.name} という列がありません")
         except sqlglot.errors.SqlglotError:
             wrong.append(f"条件を読めません：{text}")
+    for label, text in spec.checks.items():
+        try:
+            for c in predicate(text).find_all(exp.Column):
+                if c.name not in spec.columns:
+                    wrong.append(f"検査「{label}」の {c.name} という列がありません")
+        except sqlglot.errors.SqlglotError:
+            wrong.append(f"検査「{label}」を読めません：{text}")
     if spec.partition:
         how, of = spec.columns[spec.partition].how if spec.partition in spec.columns else ("", "")
         if how not in ("key", "month") or of != tables[spec.source].time:

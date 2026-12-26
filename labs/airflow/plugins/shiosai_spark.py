@@ -16,6 +16,16 @@ from airflow.triggers.base import BaseTrigger, TriggerEvent
 
 NAMESPACE = "lakehouse"
 IMAGE = "shiosai-spark:4.1.4"
+# 読んだ表と書いた表を、Marquez に知らせる設定（第40章）
+LINEAGE = {
+    "spark.extraListeners":
+        "io.openlineage.spark.agent.OpenLineageSparkListener",
+    "spark.openlineage.transport.type": "http",
+    "spark.openlineage.transport.url": "http://marquez.lineage:5000",
+    "spark.openlineage.namespace": "shiosai",
+    # 表の名前から、置き場所の始めの部分を除く。mart/daily_gmv の形になる
+    "spark.openlineage.dataset.removePath.pattern": "^(?<remove>warehouse/).*",
+}
 DONE = ("Succeeded", "Failed")
 NOISE = re.compile(r"\d\d/\d\d/\d\d |WARNING|Using |Setting Spark|\s*$")      # Spark 自身のログ
 
@@ -72,14 +82,16 @@ class SparkJobOperator(BaseOperator):
     share        YuniKorn のキュー（batch か analysis）
     executors    計算する係の数
     deferrable   False にすると、タスクの Pod の中で待つ（比べるため）
+    lineage      True にすると、読んだ表と書いた表を Marquez に知らせる
     """
 
     template_fields = ("arguments",)
 
-    def __init__(self, *, program, arguments=(), share="batch", executors=1, deferrable=True, poll=5, **kwargs):
+    def __init__(self, *, program, arguments=(), share="batch", executors=1, deferrable=True, poll=5, lineage=False, **kwargs):
         super().__init__(**kwargs)
         self.program, self.arguments, self.share = program, list(arguments), share
         self.executors, self.deferrable, self.poll = executors, deferrable, poll
+        self.lineage = lineage
 
     def execute(self, context):
         name = self.pod_name(context["ti"])
@@ -151,6 +163,8 @@ class SparkJobOperator(BaseOperator):
             "spark.kubernetes.executor.label.queue": queue,
             "spark.kubernetes.executor.annotation.yunikorn.apache.org/app-id": name,
         }
+        if self.lineage:
+            conf |= LINEAGE | {"spark.openlineage.appName": f"{self.dag_id}.{self.task_id}"}
         return {
             "metadata": {
                 "name": name,
@@ -162,7 +176,7 @@ class SparkJobOperator(BaseOperator):
                 "serviceAccountName": "spark", "schedulerName": "yunikorn", "restartPolicy": "Never",
                 "volumes": [{"name": "jobs", "configMap": {"name": "airflow-jobs"}}],
                 "containers": [{
-                    "name": "driver", "image": IMAGE, "command": ["/opt/spark/bin/spark-submit"],
+                    "name": "driver", "image": IMAGE + ("-lineage" if self.lineage else ""), "command": ["/opt/spark/bin/spark-submit"],
                     "args": ["--properties-file", "/opt/jobs/spark.conf",
                              *(x for k, v in conf.items() for x in ("--conf", f"{k}={v}")),
                              "--py-files", "/opt/jobs/lake.py", f"/opt/jobs/{self.program}", *map(str, self.arguments)],

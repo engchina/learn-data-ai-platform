@@ -47,6 +47,13 @@ def test_driver_goes_to_queue_without_secret_value():
     assert "value" not in secret[0]
 
 
+def test_lineage_needs_the_image_with_the_listener():
+    container = job(lineage=True).driver("d1")["spec"]["containers"][0]
+    assert container["image"].endswith("-lineage")
+    assert any(a.startswith("spark.extraListeners=") for a in container["args"])
+    assert "-lineage" not in job().driver("d1")["spec"]["containers"][0]["image"]
+
+
 def test_execute_submits_then_defers(core):
     with pytest.raises(TaskDeferred) as e:
         job().execute({"ti": ti()})

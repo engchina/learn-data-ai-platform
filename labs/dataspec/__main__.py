@@ -2,9 +2,11 @@
 
     labs/dataspec/ds.sh check [ファイル…]        仕様を検査する。ファイルを足すと、それも一緒に見る
     labs/dataspec/ds.sh sql <データセット>       生成する SQL を見る
-    labs/dataspec/ds.sh build [--to 名前空間] [--share] [--bundle]
+    labs/dataspec/ds.sh source <元の表>          元の表の名前、列、検査を、JSON で出す
+    labs/dataspec/ds.sh build [--to 名前空間] [--share] [--bundle] [--audit] [--lineage]
                                                  Airflow の DAG と、Spark に渡す計画を作る。--share は、重なりをまとめる
                                                  --bundle は、元と同じジョブで続けて作る
+                                                 --audit は、検査に合格したときだけ公開する。--lineage は、表の関係を知らせる
     labs/dataspec/ds.sh graph                    元の表から何段目かと、どれを使うか
     labs/dataspec/ds.sh overlap                  重なっている計算
     labs/dataspec/ds.sh plan                     重なりをまとめる計画
@@ -12,7 +14,9 @@
     labs/dataspec/ds.sh metric <指標> [軸,…]     指標を計算する SQL を見る
     labs/dataspec/ds.sh test                     単体テスト
 """
+import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from . import build, graph, metric, model, sql
@@ -45,13 +49,15 @@ if command == "check":
 elif command == "sql":
     specs, tables = good()
     print(sql.create(specs[rest[0]], tables) + ";\n\n" + sql.select(specs[rest[0]], tables))
+elif command == "source":
+    print(json.dumps(asdict(model.sources()[rest[0]]), ensure_ascii=False))
 elif command == "build":
     space = option("--to", "mart")
     specs, tables = good(space=space)
     if "--share" in rest:
         _, specs = graph.share(specs, tables, model.shapes)
         tables, _ = model.shapes(specs, space)
-    build.write(specs, tables, space, "--bundle" in rest)
+    build.write(specs, tables, space, *(f"--{o}" in rest for o in ("bundle", "audit", "lineage")))
 elif command == "graph":
     specs, _ = good([Path(f) for f in rest])
     for name in model.ordered(specs):

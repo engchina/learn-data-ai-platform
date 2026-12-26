@@ -14,6 +14,7 @@ from pathlib import Path
 
 from pyspark.sql.functions import col, lit
 
+from audit import Gate
 from lake import result, session
 
 
@@ -49,6 +50,13 @@ names, period = sys.argv[1:]
 plans = json.loads(Path(__file__).with_name("datasets.json").read_text())
 spark = session()
 report = {}
+# 計画に検査があれば、枝に書いておき、すべてが合格したら公開する（第40章）
+audited = {n: plans[n] for n in names.split(",") if "checks" in plans[n]}
+gate = Gate(spark, names.split(",")[0])
+for plan in audited.values():
+    spark.sql(f"CREATE NAMESPACE IF NOT EXISTS shiosai.{plan['table'].rsplit('.', 1)[0]}")
+    spark.sql(plan["create"])
+    gate.open("shiosai." + plan["table"])
 for name in names.split(","):
     plan, began, worked = plans[name], time.time(), task_ms()
     table, by = "shiosai." + plan["table"], plan["partition"]
@@ -69,4 +77,12 @@ for name in names.split(","):
     report[name] = {"rows": made, "read_rows": sum(m.apply("numOutputRows").value() for m in read),
                     "read_bytes": sum(m.apply("totalDataFileSize").value() for m in read),
                     "task_ms": task_ms() - worked, "seconds": round(time.time() - began, 1)}
+failed = {}
+for name, plan in audited.items():
+    rows = spark.table("shiosai." + plan["table"])       # 枝に書いた、表の全体
+    failed |= {f"{name}：{k}": v for k, v in gate.failures(rows, plan["checks"]).items() if v}
+if failed:
+    sys.exit("検査に合格しなかったので、公開しません：" + "、".join(f"{k} が {v:,} 行" for k, v in failed.items()))
+if audited:
+    gate.publish(*("shiosai." + p["table"] for p in audited.values()))
 result(**report)
