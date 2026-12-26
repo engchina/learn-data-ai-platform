@@ -1,0 +1,174 @@
+{
+ "steps": {
+  "sli": {
+   "command": "sed -n '/^SLOS/,/^}/p' labs/slo/rules.py | fold -w 76",
+   "exit": 0,
+   "at": "2026-12-26T16:12:49+09:00",
+   "pages": [
+    {
+     "text": "SLOS = {      # 名前：（目標、だめだった数、全部の数）\n    # 全部の数は、受け付けた注文で数える。画面に届いた注文で数えると、流れが\n止まったとき、悪い注文が 0 件になる\n    \"freshness\": (0.99, 'clamp_min(sum(rate(shiosai_orders_total[{w}])) - su\nm(rate(shiosai_order_visible_seconds_bucket{{le=\"5.0\"}}[{w}])), 0)',\n                  \"sum(rate(shiosai_orders_total[{w}]))\"),\n    \"correctness\": (0.999, 'sum(rate(shiosai_gmv_checks_total{{result=\"ng\"}}\n[{w}])) or vector(0)', \"sum(rate(shiosai_gmv_checks_total[{w}]))\"),\n}"
+    }
+   ]
+  },
+  "up": {
+   "command": "labs/slo/up.sh",
+   "exit": 0,
+   "at": "2026-12-26T16:34:21+09:00",
+   "pages": [
+    {
+     "text": "kafkauser.kafka.strimzi.io/gmv-audit created\ndeployment.apps/gmv-audit created\nservice/pager created\ndeployment.apps/pager created\ndeployment.apps/buyer created\nconfigmap/alertmanager created\nservice/alertmanager created\ndeployment.apps/alertmanager created\nconfigmap/prometheus-rules created\ndeployment \"prometheus\" successfully rolled out\ndeployment \"alertmanager\" successfully rolled out\ndeployment \"gmv-audit\" successfully rolled out\ndeployment \"pager\" successfully rolled out\ndeployment \"buyer\" successfully rolled out"
+    }
+   ]
+  },
+  "when": {
+   "command": "python3 labs/slo/when.py",
+   "exit": 0,
+   "at": "2026-12-26T16:34:21+09:00",
+   "pages": [
+    {
+     "text": "障害                  5 分の割合  1 日の割合  呼び出し    ふだんの仕事で  使った許容量\n2 分だけ、全部だめ    1 分        知らせない  知らせない  知らせない      -\nずっと、全部だめ      1 分        15 分       9 分        44 分           2.1%\nずっと、半分がだめ    1 分        29 分       18 分       87 分           2.1%\nずっと、8% がだめ     1 分        3 時間      4 時間      9 時間          5.0%\nずっと、2% がだめ     3 分        12 時間     知らせない  36 時間         10.0%\nずっと、0.5% がだめ   知らせない  知らせない  知らせない  知らせない      -"
+    }
+   ]
+  },
+  "normal": {
+   "command": "sleep 1200\nA=\"python3 labs/monitoring/ask.py\"\n$A 'slo:burn:1h' slo\n$A 'sum by (result) (shiosai_gmv_checks_total)' result",
+   "exit": 0,
+   "at": "2026-12-26T16:36:04+09:00",
+   "pages": [
+    {
+     "text": "slo          値\ncorrectness  0\nfreshness    1.478\nresult  値\nok      270"
+    }
+   ]
+  },
+  "outage": {
+   "command": "A=\"python3 labs/monitoring/ask.py\"\ndate +%T\nkubectl -n streaming patch flinkdeployment gmv-live --type merge \\\n  -p '{\"spec\": {\"job\": {\"state\": \"suspended\"}}}'\nsleep 420\nkubectl -n shop exec deploy/pager -- cat /tmp/pages.jsonl | fold -w 76\n$A --since 8m --step 60s 'slo:burn:1h{slo=\"freshness\"} or\n  slo:burn:5m{slo=\"freshness\"}' __name__",
+   "exit": 0,
+   "at": "2026-12-26T16:44:36+09:00",
+   "pages": [
+    {
+     "text": "16:37:36\nflinkdeployment.flink.apache.org/gmv-live patched\n{\"at\": \"07:38:49\", \"kind\": \"page\", \"status\": \"firing\", \"name\": \"correctness-\n1h\", \"runbook\": \"labs/slo/oncall/runbook.md の「合わない」\", \"summary\": \"流\n通総額が合わない。許容量を 17.9 倍の速さで使っている\"}\n{\"at\": \"07:38:49\", \"kind\": \"page\", \"status\": \"firing\", \"name\": \"correctness-\n6h\", \"runbook\": \"labs/slo/oncall/runbook.md の「合わない」\", \"summary\": \"流\n通総額が合わない。許容量を 17.9 倍の速さで使っている\"}\n{\"at\": \"07:41:44\", \"kind\": \"page\", \"status\": \"firing\", \"name\": \"freshness-1h\n\", \"runbook\": \"labs/slo/oncall/runbook.md の「遅い」\", \"summary\": \"流通総額\nの画面が遅い。許容量を 14.8 倍の速さで使っている\"}"
+    }
+   ]
+  },
+  "resume": {
+   "command": "A=\"python3 labs/monitoring/ask.py\"\nkubectl -n streaming patch flinkdeployment gmv-live --type merge \\\n  -p '{\"spec\": {\"job\": {\"state\": \"running\"}}}'\nsleep 420\nkubectl -n shop exec deploy/pager -- tail -1 /tmp/pages.jsonl | fold -w 76\n$A 'slo:burn:5m' slo",
+   "exit": 0,
+   "at": "2026-12-26T16:51:37+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org/gmv-live patched\nslo          値\ncorrectness  0\nfreshness    0"
+    }
+   ]
+  },
+  "burn": {
+   "command": "A=\"python3 labs/monitoring/ask.py\"\n$A --since 20m --step 60s \\\n  '{__name__=~\"slo:burn:(5m|1h)\", slo=\"freshness\"}' __name__",
+   "exit": 0,
+   "at": "2026-12-26T16:56:46+09:00",
+   "pages": [
+    {
+     "text": "時刻      slo:burn:1h  slo:burn:5m\n16:36:45  1.415        0\n16:37:45  1.357        0\n16:38:45  4.799        18.105\n16:39:45  8.389        38.305\n16:40:45  11.718       58.814\n16:41:45  14.814       79.153\n16:42:45  17.700       99.492\n16:43:45  20.397       100\n16:44:45  22.944       100\n16:45:45  25.313       100\n16:46:45  24.931       82.234\n16:47:45  24.209       61.929\n16:48:45  23.527       41.624\n16:49:45  22.883       21.186\n16:50:45  22.251       0.678\n16:51:45  21.673       0\n16:52:45  21.125       0\n16:53:45  20.620       0.000\n16:54:45  20.124       0.000\n16:55:45  19.651       0.169\n16:56:45  19.199       0.169"
+    }
+   ]
+  },
+  "oncall": {
+   "command": "labs/slo/oncall.sh",
+   "exit": 0,
+   "at": "2026-12-26T16:58:15+09:00",
+   "pages": [
+    {
+     "text": "serviceaccount/diagnose created\nclusterrolebinding.rbac.authorization.k8s.io/shiosai-diagnose-view created\nrole.rbac.authorization.k8s.io/diagnose-telemetry created\nrolebinding.rbac.authorization.k8s.io/diagnose-telemetry created\nclusterrole.rbac.authorization.k8s.io/shiosai-diagnose-custom created\nclusterrolebinding.rbac.authorization.k8s.io/shiosai-diagnose-custom created\nget secrets -n shop                                        no\ndelete pods -n shop                                        no\npatch flinkdeployments.flink.apache.org -n streaming       no\nget pods -n shop                                           yes\nget flinkdeployments.flink.apache.org -n streaming         yes"
+    }
+   ]
+  },
+  "tools": {
+   "command": "sed -n '2,12p' labs/slo/oncall/look.sh\nsed -n '/^prompt/,/^)/p' labs/slo/ask.sh | fold -w 76",
+   "exit": 0,
+   "at": "2026-12-26T17:11:43+09:00",
+   "pages": [
+    {
+     "text": "# 見るための道具。変える操作はない\n#   look.sh now                            いま、困っているか（直近 5 分）\n#   look.sh alerts                         出ている知らせ。直った後も、しばらく残る\n#   look.sh metric '<PromQL>' [分]         指標。分を付けると、その間の変化\n#   look.sh slow [分]                      時間のかかった注文のトレースを 3 件\n#   look.sh trace <番号>                   一件の注文の道筋\n#   look.sh log <サービス> [行]            ログ（shop、gmv-view、gmv-audit）\n#   look.sh pods <名前空間>                Pod と、最近のできごと\n#   look.sh flink <ジョブ>                 Flink のジョブの状態と、はじめの失敗の原因\n#   look.sh sql <ジョブ>                   Flink のジョブの SQL\ncd \"$(dirname \"$0\")\" || exit 1\nprompt=$(cat <<'P'\n流通総額の画面について、知らせが出ました。原因を調べてください。\n- 使える道具は ./look.sh だけです。使い方は ./look.sh、手引きは runbook.md \nにあります。直す操作はできません。\n- 見つけた事実と、推測を、分けて書いてください。確かめられなかったことは、そ\nう書いてください。\n- 答えは、次の形の日本語で、300 字以内です。\n原因：（一文）\n証拠：（見た値やログを、二つか三つ）\n次にすること：（人がする操作を一つ。危険があれば、それも）\nP\n)"
+    }
+   ]
+  },
+  "case1": {
+   "command": "labs/slo/break.sh 1\nsleep 240\nlabs/slo/ask.sh /tmp/ch50-1",
+   "exit": 0,
+   "at": "2026-12-26T17:04:47+09:00",
+   "pages": [
+    {
+     "text": "16:59:52　障害 1 を入れました\n確認は終わりました。直近数分は監査の不一致が増えていないので、これから答えを\nまとめます。原因：07:38頃にgmv-liveの処理係と実行中ジョブがなくなり、画面の\n更新が止まった（きっかけは未確認。停止操作と推測）。\n証拠：\n・指標：07:38に処理係と実行ジョブが1→0、07:45過ぎに復帰\n・監査：画面は199035000円のまま、07:45に約912万円不足\n・08:00～08:04は不一致が102件から増えず（知らせは過去分の影響と推測。07:58の\n再作成でも一時遅延）\n次にすること：07:38前後の変更履歴とオペレーターのログを確認する。再起動は画\n面が再び止まる恐れがあるので避ける。\n（やり取り 22 回）\n（55 秒）"
+    }
+   ]
+  },
+  "predict": {
+   "command": "kubectl -n shop apply -f labs/slo/fill.yaml\nsleep 840\nkubectl -n shop logs deploy/spool | head -1\npython3 labs/slo/predict.py",
+   "exit": 0,
+   "at": "2026-12-26T17:11:01+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/spool created\n書けません： [Errno 28] No space left on device\n見た時刻  使った割合  5 分の傾向では  ずれ      2 分の傾向では  ずれ\n16:57:42  3%          17:18:51        +10.2 分  17:18:51        +10.2 分\n16:58:42  8%          17:18:51        +10.2 分  17:18:51        +10.2 分\n16:59:42  12%         17:18:51        +10.2 分  17:18:51        +10.2 分\n17:00:42  17%         17:18:51        +10.2 分  17:18:51        +10.2 分\n17:01:42  21%         17:18:51        +10.2 分  17:18:51        +10.2 分\n17:02:42  31%         17:16:38        +7.9 分   17:13:09        +4.5 分\n17:03:42  42%         17:12:38        +3.9 分   17:08:54        +0.2 分\n17:04:42  54%         17:10:10        +1.5 分   17:08:45        +0.1 分\n17:05:42  65%         17:09:05        +0.4 分   17:08:45        +0.1 分\n17:06:42  76%         17:08:45        +0.1 分   17:08:45        +0.1 分\n17:07:42  88%         17:08:45        +0.1 分   17:08:45        +0.1 分\n本当に満杯になった時刻： 17:08:42"
+    }
+   ]
+  },
+  "nospool": {
+   "command": "kubectl -n shop delete deploy spool",
+   "exit": 0,
+   "at": "2026-12-26T17:11:01+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps \"spool\" deleted from shop namespace"
+    }
+   ]
+  },
+  "again": {
+   "command": "sed -n '/^## はじめに/,/^## 遅い/p' labs/slo/oncall/runbook.md | sed '$d'\nlabs/slo/oncall.sh >/dev/null\n~/shiosai-oncall/look.sh now\nlabs/slo/ask.sh /tmp/ch50-1b",
+   "exit": 0,
+   "at": "2026-12-26T17:13:16+09:00",
+   "pages": [
+    {
+     "text": "## はじめに、必ず\n\n1. `look.sh now` で、いま起きていることを見る。知らせは、前の障害が直った後も、しばらく残る。\n2. いま悪いのが「新しさ」なら「遅い」へ、「正しさ」なら「合わない」へ進む。前の障害は、後で調べる。\n\n新しさの許容量を使う速さ（1 以下なら、ふつう）：52.792\n正しさの許容量を使う速さ（1 以下なら、ふつう）：0\n画面に入るまでの秒数（半分の注文）：5.189\n1 秒に受け付けた注文：2.003\n画面の金額のずれ（円）：0\n原因：（推測）`gmv-live` の出力が exactly-once \nで、約10秒ごとの確定まで表示側が読めず遅れている。\n\n証拠：（事実、時刻は日本時間）\n・注文1件の記録：Flink の処理は0.1秒後、表示は10.2秒後\n・表示までの中央値：16:58は約0.05秒、ジョブ入れ替え後の17:00から約5秒\n・今の SQL は exactly-once、チェックポイントは毎分6回\n\n次にすること：exactly-once \nのまま間隔を1秒にして入れ直す。危険：状態を引き継がないと金額が狂う恐れ。負\n荷も増える。\n\n未確認：前の設定、表示側の読み方。正しさの知らせは前の障害の残りとみられる（\n今のずれは0円）。\n（やり取り 8 回）\n（41 秒）"
+    }
+   ]
+  },
+  "case2": {
+   "command": "labs/telemetry/flink/apply.sh at-least-once | tail -1\nsleep 120\nlabs/slo/break.sh 2\nsleep 240\nlabs/slo/ask.sh /tmp/ch50-2",
+   "exit": 0,
+   "at": "2026-12-26T17:21:18+09:00",
+   "pages": [
+    {
+     "text": "gmv-live：動いています（at-least-once）\n17:16:37　障害 2 を入れました\n原因：`gmv-live` が `orders-live` の `amount` \nを読めず再起動を繰り返し、表示が遅れて合計も不足している。\n\n証拠：\n- 例外 `JsonParseException … field: amount`\n- 再起動は17:15の0回が17:21に13回、チェックポイントは13で停滞\n- 金額のずれは17:16まで0、直近で-4,345,300円\n\n次にすること：担当者がFlinkの全ログで失敗位置を特定し、そのレコードを確認す\nる。安易に読み飛ばすと、その注文が合計から漏れる。\n\n推測：不正な値が残り、再起動だけでは直らない。\n未確認：値の中身、送り元、直前にあった `spool` \nとの関係。16:38頃からの知らせは、一度ずれが0に戻った前の障害の残りとみられる\n。\n（やり取り 14 回）\n（41 秒）"
+    }
+   ]
+  },
+  "case3": {
+   "command": "labs/slo/break.sh 3\nsleep 240\nlabs/slo/ask.sh /tmp/ch50-3",
+   "exit": 0,
+   "at": "2026-12-26T17:39:52+09:00",
+   "pages": [
+    {
+     "text": "17:34:25　障害 3 を入れました\n原因：推測ですが、今の gmv-live \nが金額を読めない約200件を捨てているため、合計が足りません。\n\n証拠：\n・事実：集計前の絞り込みで201件が脱落（17:34から一定、17:16以前は0）\n・事実：SQLは解析エラーを無視し、金額なしを除外。ずれは約-180万円で横ばい\n・未確認：201件の中身と、17:17〜32に再起動が繰り返された原因\n\n次にすること：orders-live \nから該当の注文を取り出し、中身を確かめる。危険：直して再投入すると二重計上の\n恐れ。放置すると保持期限で消える恐れ（期限は未確認）。\n（やり取り 29 回）\n（87 秒）"
+    }
+   ]
+  },
+  "rebuild": {
+   "command": "A=\"python3 labs/monitoring/ask.py\"\nlabs/slo/rebuild.sh\nsleep 60\nkubectl -n shop logs deploy/gmv-audit --tail=200 | grep WARN | tail -1 |\n  cut -c1-23\n$A 'max(shiosai_gmv_drift)'",
+   "exit": 0,
+   "at": "2026-12-26T17:42:07+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org \"gmv-live\" deleted from streaming namespace\ngmv-live：動いています（at-least-once、text）\n2026-12-26 08:41:00,402\n値\n0"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 50",
+   "exit": 0,
+   "at": "2026-12-26T17:42:07+09:00",
+   "pages": [
+    {
+     "text": "OK  計算できない規則の数：0\nOK  つながっている、知らせの係：1\nOK  画面の金額のずれ（円）：0\nOK  診断の身分が、Pod を見られる：yes\nOK  診断の身分が、Pod を消せる：no"
+    }
+   ]
+  }
+ }
+}

@@ -6,7 +6,7 @@ K="kubectl --context kind-shiosai-a"
 docker build -q -t shiosai-shop:1 . >/dev/null
 mvn -q -B -f flink/pom.xml package 2>&1 | grep ERROR || true
 docker build -q -t shiosai-gmv:1 flink >/dev/null
-kind load docker-image shiosai-shop:1 shiosai-gmv:1 --name shiosai-a 2>&1 | grep -v "already present" | grep -i error || true
+kind load docker-image shiosai-shop:1 shiosai-gmv:1 --name "${CLUSTER:-shiosai-a}" 2>&1 | grep -v "already present" | grep -i error || true
 echo "イメージ shiosai-shop:1 と shiosai-gmv:1 を配りました"
 $K apply -n kafka -f kafka.yaml
 $K -n kafka wait kafkatopic/orders-live kafkatopic/gmv-live kafkauser/shop kafkauser/gmv-view --for=condition=Ready --timeout=2m >/dev/null

@@ -15,7 +15,9 @@ S
 )
 sql=$(python3 -c 'import sys; print(open("gmv-live.sql").read().replace("@KAFKA@", sys.argv[1]).replace("@GUARANTEE@", sys.argv[2]))' "$kafka" "${1:-exactly-once}")
 case ${2:-stop} in
-  skip) sql=$(sed "0,/'format' = 'json'/s//'format' = 'json', 'json.ignore-parse-errors' = 'true'/" <<< "$sql") ;;
+  skip) # 読めない項目は、NULL になるだけ。注文ごと飛ばすには、NULL の注文を除く
+        sql=$(sed "0,/orders_live (/s//orders_raw (/; 0,/'format' = 'json'/s//'format' = 'json', 'json.ignore-parse-errors' = 'true'/" <<< "$sql")
+        sql+=$'\nCREATE TEMPORARY VIEW orders_live AS\nSELECT * FROM orders_raw WHERE amount IS NOT NULL;\n' ;;
   text) sql=$(sed '0,/orders_live (/s//orders_text (/; 0,/amount BIGINT/s//amount STRING/' <<< "$sql")
         sql+=$'\nCREATE TEMPORARY VIEW orders_live AS\nSELECT order_id, CAST(REPLACE(amount, \',\', \'\') AS BIGINT) AS amount, ordered_at, headers FROM orders_text;\n' ;;
 esac

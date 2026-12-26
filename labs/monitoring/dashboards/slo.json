@@ -43,7 +43,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "1 - clamp_min(1 - (sum(increase(shiosai_order_visible_seconds_bucket{le=\"5.0\"}[30d]))) / (sum(increase(shiosai_orders_total[30d]))), 0) / 0.01",
+     "expr": "1 - sum_over_time((slo:burn:5m{slo=\"freshness\"} >= 0)[30d:1m]) / (30 * 1440)",
      "legendFormat": "残り",
      "datasource": {
       "type": "prometheus",
@@ -110,7 +110,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "1 - clamp_min(1 - (sum(increase(shiosai_gmv_checks_total{result=\"ok\"}[30d]))) / (sum(increase(shiosai_gmv_checks_total[30d]))), 0) / 0.001",
+     "expr": "1 - sum_over_time((slo:burn:5m{slo=\"correctness\"} >= 0)[30d:1m]) / (30 * 1440)",
      "legendFormat": "残り",
      "datasource": {
       "type": "prometheus",
