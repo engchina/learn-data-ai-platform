@@ -1,10 +1,10 @@
-# 交接（2026-12-25）
+# 交接（2026-12-26）
 
 这个仓库是在 learn-oracle-graph 的会话里建的。在这里开新会话时，先读这份交接，再读 `CLAUDE.md`（作业规则）、`design/README.md`（设计）和 `design/07-未決事項.md`（待定事项）。新会话看不到之前的对话，需要的内容都写在这里了。
 
 ## 目标
 
-tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本日文新书：
+tom 给了一份招聘信息（7 个数据与 AI 平台岗位），写了一本日文新书：
 
 - 覆盖招聘的**所有**要求。
 - step by step 的动手教材，边做边学。
@@ -12,21 +12,26 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 
 招聘图片、岗位与职位说明的来源在 `raw/requirements/`（不进 Git，用 zip 单独传递，见下面的「换机器」）。要求已用自己的话整理进 `design/08-募集要件対応表.md`。
 
-## 现在的状态
+## 现在的状态（2026-12-26）
 
 - GitHub：`engchina/learn-data-ai-platform`（**私有**），分支 main。
-- 设计是在另一台 PC 上做的，那台配置不够。**现在在新机器上开发**，配置已测好，记在 `design/03` 第 2 节：CPU、内存、磁盘够用，GPU 只有 8GB（目标 16GB）。
-- 截图已在新机器上试通：WSL2 里运行 `tools/chrome.py open` 和 `bridge`，再用 `tools/shoot.py`（用法见 `design/05` 第 2 节）。
-- kind、kubectl、Helm、JDK 17、Maven 已装好（`java` 默认仍是 25）。
-- **纵线已在实机上打通**：Kafka → Flink → Iceberg（Polaris + RustFS）→ Spark，条数和金额与正确答案一致。结果和注意点在 `design/03` 第 4 节，文件在 `labs/probe/`。kind 集群 `shiosai-probe` 已停止（没有删除），没有 tom 同意不要删。
+- **全 55 章的正文、图、实机记录都已写好并合并。** 图在 `images/chNN/`，每章的动手文件在 `labs/chNN/` 和按部件分的目录（`labs/kafka/`、`labs/flink/` 等），记录在 `verification/`（每章都有「試していないこと」，写着没试过的事）。
+- 各章都由另一个会话从头校阅过一遍，指出的问题已改。
+- 开发机的配置在 `design/03` 第 2 节。GPU 只有 8GB。第45・46章在这块 GPU 上实测过，第46章用的是 Qwen3-0.6B。12-25 用 1.7B 测到同时 8 人左右时 WSL 整个卡死过，原因不明，所以没有再用大模型。
+- inotify 上限保持 128（tom 决定）。所以 `shiosai-a`、`shiosai-c`、`shiosai-probe` 同一时间只能开一个。`shiosai-a` 重启后如果 `kube-proxy` 起不来，用 `labs/revive.sh`。
+
+### 这台机器上留着的东西（没有 tom 同意不要删）
+
+| 名字 | 是什么 |
+|---|---|
+| kind 集群 `shiosai-a` | 书里主要用的集群 |
+| kind 集群 `shiosai-c`（已停） | 第55章从零搭出来的集群 |
+| kind 集群 `shiosai-probe`（已停） | 开工前打通纵线用的 |
+| `shiosai-nn1` 等容器和 `shiosai-hdfs-*` 卷（已停） | 第2部的 Hadoop。重启 DataNode 后要连同 NodeManager 一起重启 |
+| 卷 `shiosai-ch46-models` | 第46章的模型。`fp16`、`int8`、`4b-awq` 三个目录（约 8GB）是改用 0.6B 之前的，书里已不用 |
+| `~/shiosai-ml`、`~/shiosai-src`、`~/shiosai-tools*` | 第42章以后的特征和模型、第35・36章的 Airflow 源码、第4章的练习目录 |
+
 - `~/.bashrc` 和 `~/.profile` 的 `UV_PYTHON` 指向不存在的 `/usr/bin/python3.12`，所以 uv 命令要加 `--python 3.12`（没有改 tom 的个人配置）。
-- 已有：规则（`CLAUDE.md`）、设计（`design/00〜08`）、工具（`tools/`）、版式（`book/print.css`）、CI（`.github/workflows/book.yml`）。
-- **第1〜55章的正文已写好**，都在实机上做过，图在 `images/ch01`、`ch03`、`ch04`，记录在 `verification/`。集群 `shiosai-a`（4 个节点）已建好。
-- inotify 上限保持 128（tom 决定），所以 `shiosai-a` 和 `shiosai-probe` 不能同时开。数字和影响在 `design/03` 第 4 节末尾，第24章会受影响。
-- 第4章的练习目录是 `~/shiosai-tools` 和 `~/shiosai-tools-vague`（在仓库外，免得 Claude Code 读到本仓库的 `CLAUDE.md`）。
-- 第27〜55章是骨架（`course/`，都带 `SKELETON` 标记，正文未写），另有、演习数据（`data/generate.py`、`data/verify.py`，说明在 `design/02` 第 3 节）、统一命令 `./labctl`（说明在 `design/02` 第 4 节）。
-- 还没有：的图和示例代码（`labs/chNN/`）。除纵线用到的组件外，其他组件还没有在实机上搭过。
-- 已在临时副本里试过：`check.py`、`fill_results.py --check` 通过；`make_skeleton.py` 能生成 55 章骨架；`publish.py` 能组出 PDF，版面检查通过；01 和 08 的要求编号双向一致。
 
 ## tom 已经定下的事
 
@@ -40,6 +45,7 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 | 篇幅 | 9 部 55 章，一册，章节按 `design/01` 的方案 |
 | AI 编程代理 | 只用 Claude Code，不涉及 Codex |
 | 书名、题材 | 「手を動かして学ぶ データ＆AI 基盤」、「しおさいマーケット」 |
+| GPU 测试 | 用 0.几B 的小模型试（2026-12-26） |
 | 环境 | 只用这台机器，不用云，按机器现有配置进行；做不了的内容用文字说明，并写明没有试过 |
 
 除此之外（版本组合、开发语言等）都是 Claude 的方案，tom 还没有确认。
@@ -60,20 +66,17 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），要写一本�
 - **Polaris 的作用**：Iceberg 表的目录服务，管理有哪些表、当前版本是哪个、谁能读写。RustFS 只存文件。RustFS 自带的目录功能是 Preview，官方支持矩阵里 Spark 只有手动验证，Flink 没有列出，所以不用它。
 - **「Data Metrics」含义不明**：没找到同名的职位说明。最接近的是声明式数据集平台的岗位，这是推测。书里同时覆盖业务指标（第7部）和监控指标（第17・49・50章）。
 
-## 下一步（按顺序）
+## 以后改书时
 
-1. 环境已定：只用这台机器，不用云。其余待定事项在 `design/07-未決事項.md`。
-2. 章节数量已定。如果环境的结论影响了某些 Step，修改 `design/01` 和 `design/08`。改了部的名称，还要改 `tools/publish.py` 和 `tools/make_skeleton.py`。
-3. ~~打通纵线~~ 已完成（2026-12-25），版本表不用改。
-4. ~~生成 55 章骨架~~ 已完成（2026-12-25）。之后改 `design/01` 时，还没写正文的章要删掉旧骨架再运行 `python tools/make_skeleton.py`，因为它不覆盖已有文件。
-5. ~~演习数据和 `labctl`~~ 已完成（2026-12-25）。
-6. ~~第1〜55章~~ 已完成（2026-12-26）。接着写。写法：先写原稿，命令后面放 `<!-- result … -->`，再运行 `tools/run_book.py <章>`，它从原稿里取命令执行、记录并回填结果。自作图用 `tools/figure.py`。
+1. 改原稿里的命令后，运行 `tools/run_book.py <章> --only <步骤>`。它从原稿取命令执行、记录并回填结果。自作图用 `tools/figures/chNN.py`。
+2. 改完运行 `python tools/check.py`。改了 Step，同时更新 `design/01` 和 `design/08`。
+3. 更新 PDF：手动运行 Actions 的 book 工作流，选 commit=true。
 
 ## 需要 tom 做的
 
-- 回答待定事项。
-- 在新机器上登录 GitHub 和 Claude Code。用 WSL2 的话，决定分给它多少内存。
-- 决定什么时候公开仓库。公开前先处理 `design/07` 里写的招聘相关内容。
+- 决定什么时候公开仓库。第2章让读者 `git clone`，私有的话读者取不到。公开前先处理 `design/07` 里写的招聘相关内容（包括历史）。
+- 决定第36章的补丁要不要送给 Airflow。
+- 决定上表里不用的东西（`shiosai-c`、`shiosai-probe`、旧模型）要不要删。
 
 ## 从之前的书学到、这里也用得上的经验
 
