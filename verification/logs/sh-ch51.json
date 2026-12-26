@@ -1,0 +1,224 @@
+{
+ "steps": {
+  "plan": {
+   "command": "cat labs/drill/plan.md",
+   "exit": 0,
+   "at": "2026-12-26T19:55:31+09:00",
+   "pages": [
+    {
+     "text": "# 訓練の計画：流通総額の画面\n\n## ふだんの姿（始める前に、確かめる）\n\n- 注文は 1 秒に 2 件。失敗は 0 件\n- 注文は、99% が 5 秒以内に画面に入る。照合の差は 0 円\n\n## 仮説\n\n| 入れる障害 | こうなるはず |\n|---|---|\n| 通信：ジョブ `gmv-live` から Kafka へ届かなくなる | 画面が遅れ、10 分以内に呼び出しが鳴る。つながれば、注文は一件も欠けない |\n| ノード：受付 `shop` のノードが、返事をしなくなる | ほかのノードで動き直し、5 分以内に受付が戻る |\n| ディスク：チェックポイントの置き場所への書き込みが、極端に遅くなる | チェックポイントが失敗し、画面が遅れる |\n\n## ほかへの影響（先に、関係する人へ知らせる）\n\n- ノード：同じノードの Kafka のブローカーと、Flink のジョブも止まる\n- ディスク：レイクハウスの読み書きが、すべて遅くなる。訓練の間、夜の処理は動かさない\n\n## 止める条件（一つでも当てはまれば、すぐに戻す）\n\n- 始めてから 15 分たった\n- 上に書いた「ほかへの影響」のほかに、影響が広がった\n- 照合の差が出た。遅れではなく、間違いだから\n\n## 役割\n\n| 役割 | すること | しないこと |\n|---|---|---|\n| 指揮 | 決める。だれが何をするかを、声に出す | 手を動かさない |\n| 調べる | 見て、事実を報告する（この章では AI） | 変えない |\n| 操作 | 決まったことだけを行う | 一人で決めない |\n| 記録 | 時刻と、言ったことと、したことを書く | - |"
+    }
+   ]
+  },
+  "tool": {
+   "command": "sed -n '2,5p' labs/drill/inject.sh",
+   "exit": 0,
+   "at": "2026-12-26T19:55:31+09:00",
+   "pages": [
+    {
+     "text": "# 第51章：障害を一つ、知らせずに入れる\n#   inject.sh <回> [種]      種で決めた順番の、その回の障害を、1 分以内に入れる。15 分たつと、自分で戻す\n#   inject.sh release        入れた障害を、いますぐ戻す（止める条件に当てはまったとき）\n#   inject.sh open <回>      封を開ける：何を、いつ入れて、いつ戻したか"
+    }
+   ]
+  },
+  "steady": {
+   "command": "labs/drill/steady.sh",
+   "exit": 0,
+   "at": "2026-12-26T18:44:14+09:00",
+   "pages": [
+    {
+     "text": "OK  1 秒の注文：2\nOK  許容量を使う速さ（5 分）：0\nOK  照合の差：0 円"
+    }
+   ]
+  },
+  "first": {
+   "command": "labs/drill/inject.sh 1\nlabs/drill/watch.sh 1 14",
+   "exit": 0,
+   "at": "2026-12-26T18:58:48+09:00",
+   "pages": [
+    {
+     "text": "18:44:32　1 回目の訓練を始めます。1 分以内に、何かが起きます\n時刻   注文／秒  使う速さ（1 時間）\n18:44:32 2.000             5.066               \n18:45:33 2                 5.064               \n18:46:34 2                 5.034               \n18:47:36 2                 5.032               \n18:48:37 2                 5.025               \n18:49:38 2                 5.032               \n18:50:39 2                 4.948               \n18:51:40 2                 4.867               \n18:52:41 2                 4.789               \n18:53:42 2.018             0                   \n18:54:44 2                 0                   \n18:55:45 2                 0                   \n18:56:46 2                 0                   \n18:57:47 2                 0                   \n18:58:48 記録：14 分たったが、呼び出しは鳴らなかった"
+    }
+   ]
+  },
+  "open1": {
+   "command": "labs/drill/inject.sh open 1\npython3 labs/monitoring/ask.py --since 16m --step 120s \\\n  'flink_jobmanager_job_lastCheckpointDuration / 1000' job_name",
+   "exit": 0,
+   "at": "2026-12-26T19:00:36+09:00",
+   "pages": [
+    {
+     "text": "18:45:08 ディスク：オブジェクトストレージ（RustFS）の書き込みを、1 秒に 16KiB にした\n19:00:09 15 分たったので、自分で戻した\n時刻      gmv_live  orders_stream  seller_sales\n18:44:36  0.036     0.026          0.165\n18:46:36  4.748     22.002         20.669\n18:48:36  1.742     34.007         37.747\n18:50:36  0.994     11.753         21.484\n18:52:36  1.745     9.015          20.240\n18:54:36  1.745     9.015          20.240\n18:56:36  1.492     24.236         26.486\n18:58:36  0.994     6.004          20.540\n19:00:36  0.038     0.025          0.185"
+    }
+   ]
+  },
+  "fix1": {
+   "command": "labs/drill/inject.sh release\nlabs/drill/steady.sh 8",
+   "exit": 0,
+   "at": "2026-12-26T19:00:36+09:00",
+   "pages": [
+    {
+     "text": "戻しました\nOK  1 秒の注文：2\nOK  許容量を使う速さ（5 分）：0\nOK  照合の差：0 円"
+    }
+   ]
+  },
+  "second": {
+   "command": "labs/drill/inject.sh 2\nlabs/drill/watch.sh 2 14",
+   "exit": 0,
+   "at": "2026-12-26T19:02:55+09:00",
+   "pages": [
+    {
+     "text": "19:00:37　2 回目の訓練を始めます。1 分以内に、何かが起きます\n時刻   注文／秒  使う速さ（1 時間）\n19:00:37 2                 0                   \n19:01:38 2                 0.111               \n19:02:39 2                 1.768               \n19:02:55 知らせ：correctness-6h 流通総額が合わない。許容量を 227.8 倍の速さで使っている"
+    }
+   ]
+  },
+  "ask2": {
+   "command": "L=labs/drill/log.sh\n$L 2 指揮 \"調べる係は、画面とログを見て、原因の候補を出してください\"\nlabs/slo/oncall.sh | tail -1\nlabs/slo/ask.sh /tmp/ch51-2",
+   "exit": 0,
+   "at": "2026-12-26T19:06:51+09:00",
+   "pages": [
+    {
+     "text": "19:04:04 指揮：調べる係は、画面とログを見て、原因の候補を出してください\nget flinkdeployments.flink.apache.org -n streaming         yes\n原因：推測ですが、`gmv-live` の TaskManager と Kafka \nの通信が途切れ、集計が止まっています（通信と TaskManager のログは未確認）。\n証拠：\n・表示の更新は 19:01:25 が最後。受付は続き、ずれは約 -576 万円に拡大\n・`gmv-live-0` への書き込みが 120 秒で時間切れ。再起動後は RUNNING でも処理 \n0 件\n・Kafka の複製不足と停止パーティションは 0\n次にすること：ログを保存して Pod `gmv-live-taskmanager-1-2` \nを削除し、作り直す。危険：再処理で二重書きがありえ、直らない可能性もある。\n（やり取り 17 回）\n（165 秒）"
+    }
+   ]
+  },
+  "fix2": {
+   "command": "L=labs/drill/log.sh\n$L 2 指揮 \"原因は通信と見る。集計の作業係の Pod を作り直す\"\nkubectl -n streaming delete pod \\\n  -l app=gmv-live,component=taskmanager\n$L 2 操作 \"作り直しました\"\nlabs/drill/steady.sh 8\n$L 2 指揮 \"ふだんの姿に戻りました。終わります\"",
+   "exit": 0,
+   "at": "2026-12-26T19:13:37+09:00",
+   "pages": [
+    {
+     "text": "19:08:12 指揮：原因は通信と見る。集計の作業係の Pod を作り直す\npod \"gmv-live-taskmanager-1-2\" deleted from streaming namespace\n19:08:18 操作：作り直しました\nOK  1 秒の注文：2\nOK  許容量を使う速さ（5 分）：0.169\nOK  照合の差：0 円\n19:13:37 指揮：ふだんの姿に戻りました。終わります"
+    }
+   ]
+  },
+  "open2": {
+   "command": "D=~/.shiosai-drill\nlabs/drill/inject.sh release\nsort $D/2 $D/log-2",
+   "exit": 0,
+   "at": "2026-12-26T19:13:37+09:00",
+   "pages": [
+    {
+     "text": "戻しました\n19:01:25 通信：gmv-live の TaskManager から Kafka（9092）へのパケットを、すべて捨てた\n19:02:55 知らせ：correctness-6h 流通総額が合わない。許容量を 227.8 倍の速さで使っている\n19:04:04 指揮：調べる係は、画面とログを見て、原因の候補を出してください\n19:08:12 指揮：原因は通信と見る。集計の作業係の Pod を作り直す\n19:08:18 操作：作り直しました\n19:13:37 指揮：ふだんの姿に戻りました。終わります\n19:13:37 止める条件で戻した"
+    }
+   ]
+  },
+  "third": {
+   "command": "labs/drill/inject.sh 3\nlabs/drill/watch.sh 3 8",
+   "exit": 0,
+   "at": "2026-12-26T19:18:03+09:00",
+   "pages": [
+    {
+     "text": "19:13:57　3 回目の訓練を始めます。1 分以内に、何かが起きます\n時刻   注文／秒  使う速さ（1 時間）\n19:13:57 2                 11.526              \n19:14:59 1.455             11.512              \n19:16:00 0                 11.677              \n19:17:01                   11.940              \n19:18:02                   12.152              \n19:18:03 知らせ：correctness-6h 流通総額が合わない。許容量を 243.3 倍の速さで使っている"
+    }
+   ]
+  },
+  "alerts": {
+   "command": "python3 labs/monitoring/ask.py --since 30m --step 180s \\\n  'sum by (alertname) (ALERTS{alertstate=\"firing\", severity=\"page\"})' \\\n  alertname\npython3 labs/monitoring/ask.py --since 14m --step 60s \\\n  'sum(rate(shiosai_orders_total[1m]))'",
+   "exit": 0,
+   "at": "2026-12-26T19:26:56+09:00",
+   "pages": [
+    {
+     "text": "時刻      correctness-1h  correctness-6h\n19:02:56  -               1\n19:05:56  1               1\n19:08:56  1               1\n19:11:56  1               1\n19:14:56  -               1\n19:17:56  -               1\n19:20:56  -               1\n19:23:56  -               1\n19:26:56  -               1\n時刻      値\n19:12:56  2\n19:13:56  2\n19:14:56  1.455\n19:15:56  0\n19:20:56  8.028\n19:21:56  2\n19:22:56  2\n19:23:56  2\n19:24:56  2\n19:25:56  2\n19:26:56  2"
+    }
+   ]
+  },
+  "fix3": {
+   "command": "L=labs/drill/log.sh D=~/.shiosai-drill\nlabs/drill/inject.sh release\nlabs/drill/steady.sh 8\n$L 3 指揮 \"ふだんの姿に戻りました。終わります\"\nsort $D/3 $D/log-3",
+   "exit": 0,
+   "at": "2026-12-26T19:26:57+09:00",
+   "pages": [
+    {
+     "text": "戻しました\nOK  1 秒の注文：2\nOK  許容量を使う速さ（5 分）：0\nOK  照合の差：0 円\n19:26:57 指揮：ふだんの姿に戻りました。終わります\n19:14:40 ノード：shop のあるノードを凍らせた（zone-1）\n19:18:03 知らせ：correctness-6h 流通総額が合わない。許容量を 243.3 倍の速さで使っている\n19:25:10 止める条件で戻した\n19:26:57 指揮：ふだんの姿に戻りました。終わります"
+    }
+   ]
+  },
+  "others": {
+   "command": "kubectl -n streaming get flinkdeployment\nkubectl -n streaming get flinkdeployment orders-stream \\\n  -o jsonpath='{.status.error}' | grep -o 'Failed to execute[^\"]*'\nkubectl -n streaming logs deploy/orders-stream |\n  grep -o 'Connect to .* refused' | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T19:26:57+09:00",
+   "pages": [
+    {
+     "text": "NAME            JOB STATUS   LIFECYCLE STATE\ngmv-live        RUNNING      STABLE\norders-stream   FAILED       FAILED\nseller-sales    RUNNING      STABLE\nFailed to execute the script.\nConnect to http://polaris.lakehouse:8181 failed: Connection refused"
+    }
+   ]
+  },
+  "recover": {
+   "command": "labs/drill/recover.sh orders-stream\nsleep 30\n./labctl check 28",
+   "exit": 0,
+   "at": "2026-12-26T19:29:27+09:00",
+   "pages": [
+    {
+     "text": "最後のチェックポイント：2710 番\nflinkdeployment.flink.apache.org/orders-stream patched\nflinkdeployment.flink.apache.org/orders-stream condition met\nOK  ジョブの状態：RUNNING\n    トピック 47600 件、表 47600 行。欠け 0、重なり 0\nOK  トピックと表：同じ"
+    }
+   ]
+  },
+  "two": {
+   "command": "grep -v '^#' labs/drill/shop-2.yaml\nkubectl -n shop patch deploy shop --patch-file labs/drill/shop-2.yaml\nkubectl -n shop rollout status deploy/shop --timeout=3m | tail -1\nsleep 45\nkubectl -n shop get pods -l app=shop -o wide | awk '{print $1, $7}'",
+   "exit": 0,
+   "at": "2026-12-26T19:34:41+09:00",
+   "pages": [
+    {
+     "text": "spec:\n  replicas: 2\n  template:\n    spec:\n      topologySpreadConstraints:\n        - maxSkew: 1\n          topologyKey: topology.kubernetes.io/zone\n          whenUnsatisfiable: DoNotSchedule\n          labelSelector: {matchLabels: {app: shop}}\n          matchLabelKeys: [pod-template-hash]   # 入れ替え中の、古い版は数えない\n      tolerations:\n        - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 20}\n        - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 20}\ndeployment.apps/shop patched\ndeployment \"shop\" successfully rolled out\nNAME NODE\nshop-6cbcdffc55-j5mxq shiosai-a-worker2\nshop-6cbcdffc55-nqnrc shiosai-a-worker"
+    }
+   ]
+  },
+  "rule": {
+   "command": "python3 labs/slo/rules.py --orders | tail -5\npython3 labs/slo/rules.py --orders |\n  kubectl -n monitoring create configmap prometheus-rules \\\n  --from-file=slo.yml=/dev/stdin --dry-run=client -o yaml |\n  kubectl apply -f -\nkubectl -n monitoring rollout restart deploy/prometheus\nkubectl -n monitoring rollout status deploy/prometheus --timeout=3m | tail -1",
+   "exit": 0,
+   "at": "2026-12-26T19:32:48+09:00",
+   "pages": [
+    {
+     "text": "      - alert: 注文が来ない\n        labels: {severity: page}\n        expr: (sum(rate(shiosai_orders_total[2m])) or vector(0)) < 0.2\n        for: 1m\n        annotations: {summary: 受け付けた注文が、ほとんどない, runbook: labs/slo/oncall/runbook.md の「注文が来ない」}\nconfigmap/prometheus-rules configured\ndeployment.apps/prometheus restarted\ndeployment \"prometheus\" successfully rolled out"
+    }
+   ]
+  },
+  "retest": {
+   "command": "labs/drill/quiet.sh 40\nlabs/drill/inject.sh 3\nlabs/drill/watch.sh 3 5\nlabs/drill/inject.sh release\nlabs/drill/steady.sh 8",
+   "exit": 0,
+   "at": "2026-12-26T19:43:52+09:00",
+   "pages": [
+    {
+     "text": "19:38:45　鳴っている呼び出しは、ありません\n19:38:45　3 回目の訓練を始めます。1 分以内に、何かが起きます\n時刻   注文／秒  使う速さ（1 時間）\n19:38:45 1.964             11.219              \n19:39:46 0.873             11.233              \n19:40:48 3.127             11.429              \n19:41:49 2                 11.224              \n19:42:50 2                 11.227              \n19:43:51 記録：5 分たったが、呼び出しは鳴らなかった\n戻しました\nOK  1 秒の注文：2\nOK  許容量を使う速さ（5 分）：0\nOK  照合の差：0 円"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 51",
+   "exit": 0,
+   "at": "2026-12-26T19:54:17+09:00",
+   "pages": [
+    {
+     "text": "OK  残っている、通信の障害：0\nOK  凍ったままのノード：0\nOK  受付のあるノードの数：2\nOK  規則「注文が来ない」の様子：inactive\nOK  画面の金額のずれ（円）：0"
+    }
+   ]
+  },
+  "postmortem": {
+   "command": "sed '/^## なぜ/,$d' labs/drill/postmortem.md",
+   "exit": 0,
+   "at": "2026-12-26T19:54:59+09:00",
+   "pages": [
+    {
+     "text": "# ポストモーテム：注文の受付が 6 分止まり、だれも気付かなかった\n\n- 日時：2026-12-26 19:14〜19:29（訓練の 3 回目）\n- 影響：注文を受け付けられなかった時間 5 分 56 秒。失敗した注文 299 件。ほかに 1 件は、客には失敗と見えたが、11 分後に受け付けられた\n- 気付いた方法：**知らせでは、気付かなかった**\n\n## 時刻\n\n| 時刻 | できごと |\n|---|---|\n| 19:14:40 | zone-1 のノードが、返事をしなくなった。受付 `shop` は、このノードに 1 台だけ |\n| 19:16 | 受け付けた注文が 0 件になった。以後、数が届かない |\n| 19:18:03 | 「合わない」の知らせが届いた。前の訓練の知らせの、送り直しだった |\n| 19:20:29 | 受付が、別のノードに作り直された。6 秒後から、注文が入った |\n| 19:21:07 | `orders-stream` が作り直されたが、表のカタログにつながらず、止まりきった |\n| 19:25:10 | ノードを戻した。凍っていた受付が、持っていた 1 件を送った |\n| 19:26:57 | 画面がふだんの姿だと確かめ、終わりを宣言した。`orders-stream` は、まだ止まっていた |\n| 19:27 | 念のため見て、`orders-stream` の停止に気付いた |\n| 19:29 | `orders-stream` を建て直した。欠けも重なりも 0 件 |"
+    }
+   ]
+  },
+  "zero": {
+   "command": "labs/drill/quiet.sh 1\nkubectl -n shop scale deploy/shop --replicas=0\nP=\"kubectl -n shop exec deploy/pager -- tail -1 /tmp/pages.jsonl\"\nfor i in $(seq 40); do\n  sleep 10; $P | grep -q '注文が来ない' && break\ndone\necho \"$((i * 10)) 秒\"; $P | fold -s -w 76\nkubectl -n shop scale deploy/shop --replicas=2\nkubectl -n shop rollout status deploy/shop --timeout=3m | tail -1\nlabs/drill/steady.sh 8",
+   "exit": 0,
+   "at": "2026-12-26T19:54:15+09:00",
+   "pages": [
+    {
+     "text": "19:50:05　鳴っている呼び出しは、ありません\ndeployment.apps/shop scaled\n190 秒\n{\"at\": \"10:53:15\", \"kind\": \"page\", \"status\": \"firing\", \"name\": \n\"注文が来ない\", \"runbook\": \"labs/slo/oncall/runbook.md の「注文が来ない」\", \n\"summary\": \"受け付けた注文が、ほとんどない\"}\ndeployment.apps/shop scaled\ndeployment \"shop\" successfully rolled out\nOK  1 秒の注文：1.625\nOK  許容量を使う速さ（5 分）：0\nOK  照合の差：0 円"
+    }
+   ]
+  },
+  "why": {
+   "command": "sed -n '/^## なぜ/,$p' labs/drill/postmortem.md",
+   "exit": 0,
+   "at": "2026-12-26T19:54:59+09:00",
+   "pages": [
+    {
+     "text": "## なぜ起きたか\n\n1. なぜ受付が止まったか：1 台だけで、そのノードが止まったから。\n2. なぜ 6 分近くかかったか：ノードの異常と決まるまで 40 秒、既定の待ち時間 300 秒を待ったから。\n3. なぜ知らせが鳴らなかったか：約束を「受け付けた注文のうち」で数えていたから。注文が 0 件だと、割り算ができない。\n4. なぜ、それに気付かなかったか：第50章で「画面が止まった場合」だけを試し、「受付が止まった場合」を試していなかったから。\n5. なぜ `orders-stream` を見落としたか：確かめる表に、画面のことしか書いていなかったから。\n\n## よかったこと\n\n- 「受け付けた」と返した注文は、一件も失わなかった\n- 全部の数を受付で数えていたので、いつ止まったかは、後から分かった\n\n## 運がよかったこと\n\n- オブジェクトストレージも同じノードにあり、止まっていた。`gmv-live` は、確定を待たずに書く設定だったので、画面は止まらなかった\n\n## すること\n\n| すること | 種類 | 担当 | 期限 | 確かめ方 |\n|---|---|---|---|---|\n| 受付を、別々のゾーンの 2 台にする | 防ぐ | 受付 | 今日 | 同じ障害をもう一度入れる |\n| 「注文が来ない」を知らせる | 気付く | 基盤 | 今日 | 受付を止めて、鳴るのを見る |\n| 確かめる表に、ほかのジョブの状態を足す | 気付く | 基盤 | 今週 | 次の訓練で使う |\n| 止まりきったジョブを、自動で建て直す（`kubernetes.operator.job.restart.failed`） | 早く戻す | 分析 | 来週 | カタログを止めて試す |\n| チェックポイントが 5 分以上終わらないことを、昼の仕事で知らせる | 気付く | 基盤 | 来週 | 1 回目の障害を、もう一度入れる |\n| オブジェクトストレージが 1 台であることを、危険の一覧に載せる | 決める | リーダー | 来月 | 一覧を見る |"
+    }
+   ]
+  }
+ }
+}
