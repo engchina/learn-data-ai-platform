@@ -7,4 +7,6 @@ if [ "${1:-}" = --list ]; then
   docker volume ls --filter name=^shiosai-hdfs- --format '  ボリューム {{.Name}}'
   exit
 fi
-docker compose down --volumes --remove-orphans
+# 第7章から後で足した部品（nn2、jn、zk、dn4、YARN、Spark）のボリュームも消すため、第7章以降の構成で止める
+unset COMPOSE_FILE COMPOSE_PROFILES
+docker compose -f ../hadoop/compose.yaml --profile "*" down --volumes --remove-orphans
