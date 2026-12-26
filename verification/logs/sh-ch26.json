@@ -1,0 +1,114 @@
+{
+ "steps": {
+  "sql": {
+   "command": "grep -n -A1 'late_ms\\|WATERMARK\\|emit.str\\|bounded' labs/ch26/source.sql\nsed -n '/^INSERT/,$p' labs/ch26/windows.sql",
+   "exit": 0,
+   "at": "2026-12-26T10:41:12+09:00",
+   "pages": [
+    {
+     "text": "5:  late_ms AS TIMESTAMPDIFF(SECOND, event_time, arrived_at) * 1000,\n6:  WATERMARK FOR event_time AS event_time - INTERVAL '@DELAY@' HOUR TO SECOND\n7-) WITH (\n--\n19:  'scan.watermark.emit.strategy' = 'on-event',\n20:  'scan.bounded.mode' = 'latest-offset',\n21-  'format' = 'json'\nINSERT INTO clicks_windows\nSELECT window_start, COUNT(*)\nFROM TUMBLE(DATA => TABLE clicks, TIMECOL => DESCRIPTOR(event_time), SIZE => INTERVAL '1' MINUTE)\nGROUP BY window_start, window_end;"
+    }
+   ]
+  },
+  "windows": {
+   "command": "labs/kafka/run.sh kafka-topics --create --topic clicks-day \\\n  --partitions 1 --replication-factor 3\nlabs/kafka/run.sh send.py admin clicks-day event_id \\\n  < data/out/medium/clicks/2026-11-29.jsonl | head -1\nlabs/ch26/windows.sh 5 2700",
+   "exit": 0,
+   "at": "2026-12-26T10:07:47+09:00",
+   "pages": [
+    {
+     "text": "Created topic clicks-day.\n送った 64,184 件、届いた 64,184 件、失敗 0 件（0.7 秒）\n待つ時間 5 秒：終わりました\n数えた 62,620 件、数えなかった 1,564 件（2.44%）、答えが違う分 821 / 1,440\n待つ時間 2700 秒：終わりました\n数えた 64,183 件、数えなかった 1 件（0.00%）、答えが違う分 1 / 1,440"
+    }
+   ]
+  },
+  "tests": {
+   "command": "grep -h -A1 '@Test' \\\n  labs/flink/java/src/test/java/shiosai/stream/CartWatchTest.java |\n  grep -o '\"[^\"]*\"'\nsed -n '/先に届いてもよい/,/^    }/p' \\\n  labs/flink/java/src/test/java/shiosai/stream/CartWatchTest.java",
+   "exit": 0,
+   "at": "2026-12-26T10:07:47+09:00",
+   "pages": [
+    {
+     "text": "\"30 分たっても買わなければ、出す\"\n\"ちょうど 30 分後に買えば、出さない\"\n\"買ったイベントが、先に届いてもよい\"\n\"買った後に、また入れたかごは、別に数える\"\n\"二度届いても、一度だけ出す\"\n\"終わったら、状態を残さない\"\n    @Test @DisplayName(\"買ったイベントが、先に届いてもよい\")\n    void purchaseArrivesFirst() throws Exception {\n        event(\"p1\", \"purchase\", 5);\n        event(\"c1\", \"cart\", 0);\n        watermark(100);\n        assertEquals(List.of(), abandoned());\n    }"
+    }
+   ]
+  },
+  "element": {
+   "command": "sed -n '/void processElement/,/^    }/p' \\\n  labs/flink/java/src/main/java/shiosai/stream/CartWatch.java",
+   "exit": 0,
+   "at": "2026-12-26T10:07:47+09:00",
+   "pages": [
+    {
+     "text": "    public void processElement(Click click, Context ctx, Collector<Cart> out) throws Exception {\n        long time = ctx.timestamp();\n        if (time + WAIT <= ctx.timerService().currentWatermark()) {\n            tooLate.add(1);                 // もう判断を終えた時刻のもの。使えない\n            return;\n        }\n        // 同じイベントが二度届いても、同じ場所に書くだけなので、結果は変わらない\n        if (click.type.equals(\"cart\")) {\n            carts.put(click.eventId, time);\n        } else {\n            purchases.put(time, true);\n        }\n        ctx.timerService().registerEventTimeTimer(time + WAIT);\n    }"
+    }
+   ]
+  },
+  "timer": {
+   "command": "sed -n '/void onTimer/,/^        }$/p' \\\n  labs/flink/java/src/main/java/shiosai/stream/CartWatch.java",
+   "exit": 0,
+   "at": "2026-12-26T10:07:47+09:00",
+   "pages": [
+    {
+     "text": "    public void onTimer(long now, OnTimerContext ctx, Collector<Cart> out) throws Exception {\n        List<String> done = new ArrayList<>();\n        for (Map.Entry<String, Long> cart : carts.entries()) {\n            long time = cart.getValue();\n            if (time + WAIT > now) {\n                continue;                   // まだ 30 分たっていない\n            }\n            boolean bought = false;\n            for (long p : purchases.keys()) {\n                bought |= time < p && p <= time + WAIT;\n            }\n            if (!bought) {\n                abandoned.add(1);\n                out.collect(new Cart(cart.getKey(), ctx.getCurrentKey().f0, ctx.getCurrentKey().f1, time));\n            }\n            done.add(cart.getKey());\n        }"
+    }
+   ]
+  },
+  "build": {
+   "command": "mvn -B -f labs/flink/java/pom.xml package 2>&1 |\n  grep -E \"Tests run:.*[0-9]$|BUILD\"\ncat labs/flink/java/Dockerfile\ndocker build -q -t shiosai-stream:1 labs/flink/java | cut -c1-6\nkind load docker-image shiosai-stream:1 --name shiosai-a 2>&1 |\n  tail -1 | cut -c1-50",
+   "exit": 0,
+   "at": "2026-12-26T10:26:21+09:00",
+   "pages": [
+    {
+     "text": "[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0\n[INFO] BUILD SUCCESS\n# 第26章：自分で書いた演算子を、Flink のイメージに足す\nFROM shiosai-flink:2.2.2\nCOPY --chown=flink:flink target/shiosai-stream.jar /opt/flink/usrlib/\nsha256\nImage: \"shiosai-stream:1\" with ID \"sha256:674bf707"
+    }
+   ]
+  },
+  "job": {
+   "command": "sed -n '/DataStream<Click> clicks/,/uid(\"cart-watch\")/p' \\\n  labs/flink/java/src/main/java/shiosai/stream/CartJob.java",
+   "exit": 0,
+   "at": "2026-12-26T10:08:30+09:00",
+   "pages": [
+    {
+     "text": "        DataStream<Click> clicks = Sql.clicks(tables);\n        DataStream<Cart> abandoned = clicks\n                .keyBy(c -> c.eventId)\n                .process(new Audit()).name(\"Audit\").uid(\"audit\")\n                .filter(c -> !c.type.equals(\"view\"))\n                .keyBy(c -> Tuple2.of(c.userId, c.listingId), Types.TUPLE(Types.LONG, Types.LONG))\n                .process(new CartWatch()).name(\"CartWatch\").uid(\"cart-watch\");"
+    }
+   ]
+  },
+  "history": {
+   "command": "labs/kafka/run.sh kafka-topics --create --topic clicks-history \\\n  --partitions 1 --replication-factor 3 --config retention.ms=-1\ncat data/out/medium/clicks/*.jsonl |\n  labs/kafka/run.sh send.py admin clicks-history event_id \\\n    -c compression.type=zstd | head -1\nkubectl -n kafka patch kafkauser flink --type json -p '[{\"op\": \"add\",\n  \"path\": \"/spec/authorization/acls/-\", \"value\": {\"operations\":\n  [\"Describe\", \"Read\", \"Write\"], \"resource\": {\"type\": \"topic\",\n  \"name\": \"carts-\", \"patternType\": \"prefix\"}}}]'",
+   "exit": 0,
+   "at": "2026-12-26T10:09:04+09:00",
+   "pages": [
+    {
+     "text": "Created topic clicks-history.\n送った 5,024,984 件、届いた 5,024,984 件、失敗 0 件（31.0 秒）\nkafkauser.kafka.strimzi.io/flink patched"
+    }
+   ]
+  },
+  "carts": {
+   "command": "labs/ch26/carts.sh 60 2700",
+   "exit": 0,
+   "at": "2026-12-26T10:36:58+09:00",
+   "pages": [
+    {
+     "text": "待つ時間 60 秒：終わりました\nかかった時間：292 秒\n  重複を除いた件数：4,999,915（正解は 4,999,873、差 +42）\n  二度目に届いた件数：25,069（正解は 25,111、差 -42）\n  1 分以上遅れた件数：96,669（正解は 96,627、差 +42）\n  間に合わず使わなかった件数：8,024\n  放棄されたかご：601,690（正解は 599,950、差 +1,740）\n待つ時間 2700 秒：終わりました\nかかった時間：236 秒\n  重複を除いた件数：4,999,873（正解と同じ）\n  二度目に届いた件数：25,111（正解と同じ）\n  1 分以上遅れた件数：96,627（正解と同じ）\n  間に合わず使わなかった件数：0\n  放棄されたかご：599,950（正解と同じ）"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 26",
+   "exit": 0,
+   "at": "2026-12-26T10:37:06+09:00",
+   "pages": [
+    {
+     "text": "OK  単体テスト：Tests run: 6, Failures: 0, Errors: 0, Skipped: 0\nOK  正解と同じ数：4\nOK  carts-abandoned の件数：599950"
+    }
+   ]
+  },
+  "clean": {
+   "command": "kubectl -n streaming delete flinkdeployment clicks-trial --timeout=2m\nlabs/kafka/run.sh kafka-topics --delete \\\n  --topic 'clicks-day|clicks-windows|carts-abandoned'",
+   "exit": 0,
+   "at": "2026-12-26T10:37:11+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org \"clicks-trial\" deleted from streaming namespace"
+    }
+   ]
+  }
+ }
+}
