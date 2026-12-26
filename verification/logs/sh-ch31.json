@@ -1,0 +1,184 @@
+{
+ "steps": {
+  "spec": {
+   "command": "cat labs/ch31/clicks-by-listing.yaml",
+   "exit": 0,
+   "at": "2026-12-26T15:09:26+09:00",
+   "pages": [
+    {
+     "text": "# 第31章：商品ごとに、見られた回数と、かごに入った回数を出し続ける\napiVersion: shiosai.example/v1\nkind: StreamPipeline\nmetadata: {name: clicks-by-listing, namespace: streaming}\nspec:\n  input:\n    topic: clicks\n    columns: [listing_id BIGINT, type STRING]\n  output:\n    topic: clicks-by-listing\n    key: [listing_id]\n    columns: [listing_id BIGINT, views BIGINT, carts BIGINT, events BIGINT]\n  query: |\n    SELECT listing_id,\n           COUNT(*) FILTER (WHERE type = 'view'),\n           COUNT(*) FILTER (WHERE type = 'cart'),\n           COUNT(*)\n    FROM input GROUP BY listing_id"
+    }
+   ]
+  },
+  "class": {
+   "command": "O=labs/ch31/operator/src/main/java/shiosai/operator\nsed -n '/class Output/,/^    }/p' $O/PipelineSpec.java",
+   "exit": 0,
+   "at": "2026-12-26T15:20:03+09:00",
+   "pages": [
+    {
+     "text": "    public static class Output {\n        /** ない場合は、オペレーターが作る。利用者 flink が書ける名前に限る */\n        @Required @Pattern(\"^(clicks|carts|sales)-[a-z0-9-]+$\")\n        public String topic;\n        @Default(\"3\") @Min(1) @Max(12)\n        public int partitions = 3;\n        /** 行を見分ける列。同じキーの行は、後の行で置き換わる */\n        @Required\n        public List<String> key;\n        /** query が返す順に並べる */\n        @Required\n        public List<String> columns;\n    }"
+    }
+   ]
+  },
+  "reconcile": {
+   "command": "sed -n '/public UpdateControl/,/^    }/p' $O/PipelineReconciler.java",
+   "exit": 0,
+   "at": "2026-12-26T15:20:03+09:00",
+   "pages": [
+    {
+     "text": "    public UpdateControl<StreamPipeline> reconcile(\n            StreamPipeline p, Context<StreamPipeline> context) {\n        String name = p.getMetadata().getName();\n        var topic = context.getSecondaryResource(\n                GenericKubernetesResource.class, \"topics\");\n        var job = context.getSecondaryResource(\n                GenericKubernetesResource.class, \"jobs\");\n        if (topic.isEmpty()) {\n            log.info(\"{}：トピック {} がないので、作る\", name,\n                    p.getSpec().output.topic);\n        }\n        if (job.isEmpty()) {\n            log.info(\"{}：Flink のジョブがないので、作る\", name);\n        }\n        // 同じ内容なら、API サーバーは何も変えない。何度呼ばれてもよい\n        var api = context.resourceOperations();\n        api.serverSideApply(withNamespace(Desired.topic(p)), topics);\n        api.serverSideApply(Desired.sql(p), sqls);\n        api.serverSideApply(Desired.job(p), jobs);\n\n        PipelineStatus now = status(p, topic, job);\n        if (same(p.getStatus(), now)) {\n            return UpdateControl.noUpdate();\n        }\n        log.info(\"{}：トピック {}、ジョブ {}\", name, now.topic, now.job);\n        p.setStatus(now);\n        return UpdateControl.patchStatus(p);\n    }"
+    }
+   ]
+  },
+  "watch": {
+   "command": "sed -n '/prepareEventSources/,/^    }/p' $O/PipelineReconciler.java\nsed -n '/持ち主の宣言を引く/,/^    }/p' $O/PipelineReconciler.java",
+   "exit": 0,
+   "at": "2026-12-26T15:20:03+09:00",
+   "pages": [
+    {
+     "text": "    public List<EventSource<?, StreamPipeline>> prepareEventSources(\n            EventSourceContext<StreamPipeline> context) {\n        String mine = Desired.LABEL + \"=\" + Desired.LABEL_VALUE;\n        topics = new InformerEventSource<>(\n                from(TOPIC, StreamPipeline.class).withName(\"topics\")\n                    .withLabelSelector(mine)\n                    .withNamespaces(Set.of(kafka))\n                    .withSecondaryToPrimaryMapper(\n                        PipelineReconciler::owner)\n                    .build(), context);\n        jobs = new InformerEventSource<>(\n                from(JOB, StreamPipeline.class).withName(\"jobs\")\n                    .withLabelSelector(mine).build(), context);\n        sqls = new InformerEventSource<>(\n                from(ConfigMap.class, StreamPipeline.class).withName(\"sql\")\n                    .withLabelSelector(mine).build(), context);\n        return List.of(topics, jobs, sqls);\n    }\n    /** トピックの注釈から、持ち主の宣言を引く */\n    private static Set<ResourceID> owner(GenericKubernetesResource topic) {\n        var a = topic.getMetadata().getAnnotations();\n        if (a == null || !a.containsKey(Desired.OWNER)) {\n            return Set.of();\n        }\n        return Set.of(new ResourceID(\n                a.get(Desired.OWNER), a.get(Desired.OWNER_NS)));\n    }"
+    }
+   ]
+  },
+  "rbac": {
+   "command": "sed -n '/namespace: kafka}$/,/^---/p' labs/ch31/operator.yaml | head -6",
+   "exit": 0,
+   "at": "2026-12-26T15:09:26+09:00",
+   "pages": [
+    {
+     "text": "metadata: {name: pipeline-operator, namespace: kafka}\nrules:\n  - {apiGroups: [kafka.strimzi.io], resources: [kafkatopics], verbs: [get, list, watch, create, update, patch]}\n---\nmetadata: {name: pipeline-operator, namespace: kafka}\nroleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pipeline-operator}"
+    }
+   ]
+  },
+  "build": {
+   "command": "labs/ch31/build.sh",
+   "exit": 0,
+   "at": "2026-12-26T15:09:59+09:00",
+   "pages": [
+    {
+     "text": "成功 書けない名前のトピックは、受け付けない （2.0 秒）\n成功 宣言を消しても、トピックは残る （0.3 秒）\n成功 手で消したトピックが、戻る （0.3 秒）\n成功 手で変えた並列度が、宣言どおりに戻る （0.4 秒）\n成功 宣言から、トピック、SQL、ジョブができる （0.2 秒）\nshiosai-pipeline-operator:1 を作り、クラスターに入れました"
+    }
+   ]
+  },
+  "deploy": {
+   "command": "kubectl apply -f \\\n  labs/ch31/operator/target/classes/META-INF/fabric8/*.yml\nkubectl apply -f labs/ch31/operator.yaml\nkubectl -n streaming rollout status deploy/pipeline-operator \\\n  --timeout=2m | tail -1\nkubectl -n streaming wait --for=create lease/pipeline-operator \\\n  --timeout=1m >/dev/null\nkubectl -n streaming get lease pipeline-operator \\\n  -o jsonpath='{.spec.holderIdentity}{\"\\n\"}'",
+   "exit": 0,
+   "at": "2026-12-26T15:10:03+09:00",
+   "pages": [
+    {
+     "text": "customresourcedefinition.apiextensions.k8s.io/streampipelines.shiosai.example created\nserviceaccount/pipeline-operator created\nrole.rbac.authorization.k8s.io/pipeline-operator created\nrole.rbac.authorization.k8s.io/pipeline-operator created\nrolebinding.rbac.authorization.k8s.io/pipeline-operator created\nrolebinding.rbac.authorization.k8s.io/pipeline-operator created\ndeployment.apps/pipeline-operator created\ndeployment \"pipeline-operator\" successfully rolled out\npipeline-operator-695979b55d-bcsql"
+    }
+   ]
+  },
+  "refuse": {
+   "command": "sed 's/topic: clicks-by-listing/topic: orders-events/' \\\n  labs/ch31/clicks-by-listing.yaml | kubectl apply -f - 2>&1 | fold -w 76",
+   "exit": 0,
+   "at": "2026-12-26T15:10:03+09:00",
+   "pages": [
+    {
+     "text": "The StreamPipeline \"clicks-by-listing\" is invalid: spec.output.topic: Invali\nd value: \"orders-events\": spec.output.topic in body should match '^(clicks|c\narts|sales)-[a-z0-9-]+$'"
+    }
+   ]
+  },
+  "apply": {
+   "command": "kubectl apply -f labs/ch31/clicks-by-listing.yaml\nkubectl -n streaming wait streampipeline/clicks-by-listing \\\n  --for=jsonpath='{.status.job}'=RUNNING --timeout=4m\nkubectl -n streaming get streampipeline\nkubectl -n kafka get kafkatopic clicks-by-listing\nkubectl -n streaming logs -l app=pipeline-operator --prefix=false |\n  grep 'INFO pipeline' | cut -d' ' -f4-",
+   "exit": 0,
+   "at": "2026-12-26T15:11:13+09:00",
+   "pages": [
+    {
+     "text": "streampipeline.shiosai.example/clicks-by-listing created\nstreampipeline.shiosai.example/clicks-by-listing condition met\nNAME                PARALLELISM   JOB       TOPIC\nclicks-by-listing   1             RUNNING   Ready\nNAME                CLUSTER         PARTITIONS   REPLICATION FACTOR   READY\nclicks-by-listing   shiosai-kafka   3            3                    True\n- clicks-by-listing：トピック clicks-by-listing がないので、作る\n- clicks-by-listing：Flink のジョブがないので、作る\n- clicks-by-listing：トピック Creating、ジョブ Creating\n- clicks-by-listing：トピック NotReady、ジョブ Starting\n- clicks-by-listing：トピック Ready、ジョブ Starting\n- clicks-by-listing：トピック Ready、ジョブ RECONCILING\n- clicks-by-listing：トピック Ready、ジョブ RECONCILING\n- clicks-by-listing：トピック Ready、ジョブ CREATED\n- clicks-by-listing：トピック Ready、ジョブ RUNNING"
+    }
+   ]
+  },
+  "total": {
+   "command": "sleep 30\nlabs/kafka/run.sh labs/ch31/total.py",
+   "exit": 0,
+   "at": "2026-12-26T15:11:46+09:00",
+   "pages": [
+    {
+     "text": "15:11:46　クリック 69,184 件、商品 20,535 個、集計に入った数 69,184 件（差 0）"
+    }
+   ]
+  },
+  "break": {
+   "command": "kubectl -n kafka delete kafkatopic clicks-by-listing\nkubectl -n streaming patch flinkdeployment clicks-by-listing --type merge \\\n  -p '{\"spec\": {\"job\": {\"parallelism\": 3}}}'\nsleep 20\nkubectl -n kafka get kafkatopic clicks-by-listing\nkubectl -n streaming get flinkdeployment clicks-by-listing \\\n  -o jsonpath='並列度 {.spec.job.parallelism}{\"\\n\"}'\nkubectl -n streaming logs -l app=pipeline-operator --tail=40 |\n  grep 'INFO pipeline' | cut -d' ' -f4- | tail -7",
+   "exit": 0,
+   "at": "2026-12-26T15:12:07+09:00",
+   "pages": [
+    {
+     "text": "kafkatopic.kafka.strimzi.io \"clicks-by-listing\" deleted from kafka namespace\nflinkdeployment.flink.apache.org/clicks-by-listing patched\nNAME                CLUSTER         PARTITIONS   REPLICATION FACTOR   READY\nclicks-by-listing   shiosai-kafka   3            3                    True\n並列度 1\n- clicks-by-listing：トピック Ready、ジョブ RUNNING\n- clicks-by-listing：トピック clicks-by-listing がないので、作る\n- clicks-by-listing：トピック Creating、ジョブ RUNNING\n- clicks-by-listing：トピック NotReady、ジョブ RUNNING\n- clicks-by-listing：トピック Ready、ジョブ RUNNING\n- clicks-by-listing：トピック Ready、ジョブ FINISHED\n- clicks-by-listing：トピック Ready、ジョブ RECONCILING"
+    }
+   ]
+  },
+  "lost": {
+   "command": "sleep 60\nlabs/kafka/run.sh labs/ch31/total.py",
+   "exit": 0,
+   "at": "2026-12-26T15:13:10+09:00",
+   "pages": [
+    {
+     "text": "15:13:10　クリック 69,184 件、商品 0 個、集計に入った数 0 件（差 -69,184）"
+    }
+   ]
+  },
+  "change": {
+   "command": "kubectl -n streaming patch streampipeline clicks-by-listing --type merge \\\n  -p '{\"spec\": {\"parallelism\": 2}}'\nsleep 60\nkubectl -n streaming get streampipeline,flinkdeployment",
+   "exit": 0,
+   "at": "2026-12-26T15:15:47+09:00",
+   "pages": [
+    {
+     "text": "streampipeline.shiosai.example/clicks-by-listing patched\nNAME                                               PARALLELISM   JOB       TOPIC\nstreampipeline.shiosai.example/clicks-by-listing   2             CREATED   Ready\n\nNAME                                                 JOB STATUS   LIFECYCLE STATE\nflinkdeployment.flink.apache.org/clicks-by-listing   CREATED      DEPLOYED\nflinkdeployment.flink.apache.org/gmv-live            RUNNING      STABLE\nflinkdeployment.flink.apache.org/orders-stream       RUNNING      STABLE\nflinkdeployment.flink.apache.org/seller-sales        RUNNING      STABLE"
+    }
+   ]
+  },
+  "stop": {
+   "command": "kubectl -n streaming scale deploy pipeline-operator \\\n  flink-kubernetes-operator --replicas=0\nsleep 20\nlabs/kafka/run.sh labs/ch31/total.py\nhead -5000 data/out/medium/clicks/2026-11-28.jsonl |\n  labs/kafka/run.sh send.py admin clicks event_id | head -1\nsleep 20\nlabs/kafka/run.sh labs/ch31/total.py",
+   "exit": 0,
+   "at": "2026-12-26T15:16:34+09:00",
+   "pages": [
+    {
+     "text": "deployment.apps/pipeline-operator scaled\ndeployment.apps/flink-kubernetes-operator scaled\n15:16:10　クリック 69,184 件、商品 20,535 個、集計に入った数 69,184 件（差 0）\n送った 5,000 件、届いた 5,000 件、失敗 0 件（0.6 秒）\n15:16:34　クリック 74,184 件、商品 20,535 個、集計に入った数 74,184 件（差 0）"
+    }
+   ]
+  },
+  "restart": {
+   "command": "kubectl -n streaming patch flinkdeployment clicks-by-listing --type merge \\\n  -p '{\"spec\": {\"job\": {\"parallelism\": 4}}}'\nsleep 10\nkubectl -n streaming get flinkdeployment clicks-by-listing \\\n  -o jsonpath='止まっている間：{.spec.job.parallelism}{\"\\n\"}'\nkubectl -n streaming scale deploy pipeline-operator --replicas=2\nkubectl -n streaming rollout status deploy/pipeline-operator | tail -1\nsleep 20\nkubectl -n streaming get flinkdeployment clicks-by-listing \\\n  -o jsonpath='動き出した後：{.spec.job.parallelism}{\"\\n\"}'\nkubectl -n streaming scale deploy flink-kubernetes-operator --replicas=1\nkubectl -n streaming rollout status deploy/flink-kubernetes-operator |\n  tail -1",
+   "exit": 0,
+   "at": "2026-12-26T15:17:46+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org/clicks-by-listing patched\n止まっている間：4\ndeployment.apps/pipeline-operator scaled\ndeployment \"pipeline-operator\" successfully rolled out\n動き出した後：2\ndeployment.apps/flink-kubernetes-operator scaled\ndeployment \"flink-kubernetes-operator\" successfully rolled out"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 31",
+   "exit": 0,
+   "at": "2026-12-26T15:17:47+09:00",
+   "pages": [
+    {
+     "text": "OK  ジョブの状態：RUNNING\nOK  トピックの状態：Ready\nOK  並列度：2"
+    }
+   ]
+  },
+  "clean": {
+   "command": "kubectl -n streaming delete streampipeline clicks-by-listing --timeout=2m\nsleep 15\nkubectl -n streaming get flinkdeployment,configmap |\n  grep -c clicks-by-listing\nkubectl -n kafka get kafkatopic clicks-by-listing --no-headers\nkubectl -n kafka delete kafkatopic clicks-by-listing\nkubectl -n streaming delete lease pipeline-operator\nkubectl delete -f labs/ch31/operator.yaml | cut -c1-70\nkubectl delete crd streampipelines.shiosai.example",
+   "exit": 0,
+   "at": "2026-12-26T15:18:03+09:00",
+   "pages": [
+    {
+     "text": "streampipeline.shiosai.example \"clicks-by-listing\" deleted from streaming namespace\n0\nclicks-by-listing   shiosai-kafka   3     3     True\nkafkatopic.kafka.strimzi.io \"clicks-by-listing\" deleted from kafka namespace\nlease.coordination.k8s.io \"pipeline-operator\" deleted from streaming namespace\nserviceaccount \"pipeline-operator\" deleted from streaming namespace\nrole.rbac.authorization.k8s.io \"pipeline-operator\" deleted from stream\nrole.rbac.authorization.k8s.io \"pipeline-operator\" deleted from kafka \nrolebinding.rbac.authorization.k8s.io \"pipeline-operator\" deleted from\nrolebinding.rbac.authorization.k8s.io \"pipeline-operator\" deleted from\ndeployment.apps \"pipeline-operator\" deleted from streaming namespace\ncustomresourcedefinition.apiextensions.k8s.io \"streampipelines.shiosai.example\" deleted"
+    }
+   ]
+  },
+  "again": {
+   "command": "kubectl -n streaming delete flinkdeployment clicks-by-listing --timeout=2m\nsleep 90\nlabs/kafka/run.sh labs/ch31/total.py",
+   "exit": 0,
+   "at": "2026-12-26T15:14:47+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org \"clicks-by-listing\" deleted from streaming namespace\n15:14:47　クリック 69,184 件、商品 20,535 個、集計に入った数 69,184 件（差 0）"
+    }
+   ]
+  }
+ }
+}
