@@ -14,7 +14,7 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），写了一本�
 
 ## 现在的状态（2026-12-26）
 
-- GitHub：`engchina/learn-data-ai-platform`（**私有**），分支 main。
+- GitHub：`engchina/learn-data-ai-platform`（**私有**，写作用），分支 main。读者用的公开仓库是 `engchina/learn-data-ai-platform-ja`，没有历史，只放读者要用的文件。
 - **全 55 章的正文、图、实机记录都已写好并合并。** 图在 `images/chNN/`，每章的动手文件在 `labs/chNN/` 和按部件分的目录（`labs/kafka/`、`labs/flink/` 等），记录在 `verification/`（每章都有「試していないこと」，写着没试过的事）。
 - 各章都由另一个会话从头校阅过一遍，指出的问题已改。
 - 开发机的配置在 `design/03` 第 2 节。GPU 只有 8GB。第45・46章在这块 GPU 上实测过，第46章用的是 Qwen3-0.6B。12-25 用 1.7B 测试时 WSL 整个停掉，原因是放 `ext4.vhdx` 的 E 盘写满（Windows 的 VHDMP 日志，0xC000007F），不是显卡。1.7B 没有重测。
@@ -49,7 +49,12 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），写了一本�
 | GPU 测试 | 用 0.几B 的小模型试（2026-12-26） |
 | 环境 | 只用这台机器，不用云，按机器现有配置进行；做不了的内容用文字说明，并写明没有试过 |
 
-除此之外（版本组合、开发语言等）都是 Claude 的方案，tom 还没有确认。
+| 开发语言 | 基础设施用 Java，Airflow、机器学习和工具用 Python（2026-12-26 认可） |
+| 公开 | 完成后公开，不带历史，用另一个仓库（2026-12-26） |
+| 第36章的补丁 | 提交给 Airflow（2026-12-26） |
+| 不用的集群和旧模型 | 暂时不删（2026-12-26） |
+
+除此之外（版本组合等）都是 Claude 的方案，tom 还没有确认。
 
 ## 换机器：在新机器上的准备
 
@@ -71,13 +76,12 @@ tom 给了一份招聘信息（7 个数据与 AI 平台岗位），写了一本�
 
 1. 改原稿里的命令后，运行 `tools/run_book.py <章> --only <步骤>`。它从原稿取命令执行、记录并回填结果。自作图用 `tools/figures/chNN.py`。
 2. 改完运行 `python tools/check.py`。改了 Step，同时更新 `design/01` 和 `design/08`。
-3. 更新 PDF：手动运行 Actions 的 book 工作流，选 commit=true。
+3. 更新 PDF：手动运行 Actions 的 book 工作流，选 commit=true。它跑完之前不要再推送 main，否则 PDF 提交不上去。
+4. 更新公开仓库：把 `learn-data-ai-platform-ja` 克隆到别处，运行 `tools/export_public.py <克隆的目录>`，看过差分再提交、推送。不要把本仓库的分支推过去。
 
 ## 需要 tom 做的
 
-- 决定什么时候公开仓库。第2章让读者 `git clone`，私有的话读者取不到。公开前先处理 `design/07` 里写的招聘相关内容（包括历史）。
-- 决定第36章的补丁要不要送给 Airflow。
-- 决定上表里不用的东西（`shiosai-c`、`shiosai-probe`、旧模型）要不要删。
+- 看过第36章 PR（apache/airflow 79916，源码在 `~/shiosai-src/airflow-pr`）的差分，再把它从 Draft 改成可审阅。之后维护者的提问，也要由 tom 回答或让会话起草。
 
 ## 从之前的书学到、这里也用得上的经验
 

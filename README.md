@@ -16,7 +16,7 @@
 
 Linux（Windows では WSL2）の上の Docker と Kubernetes（kind）を使います。第8部の一部の章では NVIDIA の GPU を使います。端末の目安は、16 論理プロセッサー、メモリー 32GB、空きディスク 200GB 以上です。
 
-演習のコマンドと設定のファイル、データを作る道具は、GitHub の https://github.com/engchina/learn-data-ai-platform から取得します。取得の手順と、最初に入れる道具とその版は、第2章にあります。
+演習のコマンドと設定のファイル、データを作る道具は、GitHub の https://github.com/engchina/learn-data-ai-platform-ja から取得します。取得の手順と、最初に入れる道具とその版は、第2章にあります。
 
 ## 目次
 
