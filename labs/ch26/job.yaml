@@ -4,11 +4,11 @@ kind: FlinkDeployment
 metadata:
   name: clicks-trial
 spec:
-  image: shiosai-stream:1
+  image: "@IMAGE@"
   flinkVersion: v2_2
   serviceAccount: flink
   job:
-    jarURI: local:///opt/flink/usrlib/shiosai-stream.jar
+    jarURI: local:///opt/flink/@JAR@
     entryClass: "@CLASS@"
     args: "@ARGS@"
     parallelism: 2

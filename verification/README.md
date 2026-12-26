@@ -56,5 +56,6 @@
 | 第52章 | 2026年12月26日 | [ch52.md](ch52.md)、`logs/sh-ch52.json` |
 | 第53章 | 2026年12月26日 | [ch53.md](ch53.md)、`logs/sh-ch53.json` |
 | 第54章 | 2026年12月25日 | [ch54.md](ch54.md)、`logs/sh-ch54.json` |
+| 第55章 | 2026年12月26日 | [ch55.md](ch55.md)、`logs/sh-ch55.json` |
 
 環境は [design/03-環境と前提.md](../design/03-環境と前提.md) の 2、版は同じ文書の 1 のとおりです。

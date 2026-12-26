@@ -19,6 +19,7 @@ checks = meter.create_counter("shiosai.gmv.checks", description="照合の回数
 drift = meter.create_gauge("shiosai.gmv.drift", unit="{JPY}", description="画面の金額 − 受け付けた金額")
 WAIT, EVERY = 30, 5             # 画面に出るのを待つ秒数、照合の間隔
 seen = deque([(0.0, 0)])        # （いつ、そこまでの合計）
+ids = set()                     # 足した注文の番号。客が送り直した注文を、二度足さない（第55章）
 start = {"at": float("inf")}   # 先頭から足し始めた時刻。担当になるまでは、比べない
 
 
@@ -30,6 +31,7 @@ def number(value):
 def again(consumer, parts):
     """担当になるたびに、先頭から足し直す。前の合計を残したままだと、二重に数える"""
     seen.append((0.0, 0))
+    ids.clear()
     start["at"] = time.time()
     consumer.assign([type(p)(p.topic, p.partition, 0) for p in parts])
 
@@ -41,7 +43,10 @@ def add():
     while True:
         message = consumer.poll(1)
         if message and not message.error():
-            seen.append((time.time(), seen[-1][1] + number(json.loads(message.value())["amount"])))
+            order = json.loads(message.value())
+            if order["order_id"] not in ids:
+                ids.add(order["order_id"])
+                seen.append((time.time(), seen[-1][1] + number(order["amount"])))
 
 
 def compare():

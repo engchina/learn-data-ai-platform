@@ -28,9 +28,12 @@ metadata: {name: alertmanager}
 spec:
   selector: {matchLabels: {app: alertmanager}}
   template:
-    metadata: {labels: {app: alertmanager}}
+    metadata: {labels: {app: alertmanager, role: watcher}}
     spec:
       affinity:        # 見張る相手と、同じノードに置かない
+        podAffinity:     # 見張る側の三つは、一つのノードに集める。散らばると、受付の行き先がなくなる
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - {topologyKey: kubernetes.io/hostname, namespaces: [shop, monitoring], labelSelector: {matchLabels: {role: watcher}}}
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             - {topologyKey: kubernetes.io/hostname, namespaces: [shop], labelSelector: {matchLabels: {app: shop}}}

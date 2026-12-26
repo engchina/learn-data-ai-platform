@@ -33,10 +33,10 @@
   "code": {
    "command": "sed -n '/headers = {}/,/on_delivery/p' labs/telemetry/app/shop.py\ngrep -B1 -A1 'context=extract' labs/telemetry/app/view.py | cut -c1-76\nF=labs/telemetry/flink/src/main/java/shiosai/live/RunningGmv.java\nsed -n '/parent = /,/startSpan/p; /next = /,/UTF_8/p' $F | cut -c9-90",
    "exit": 0,
-   "at": "2026-12-26T18:01:11+09:00",
+   "at": "2026-12-26T20:56:37+09:00",
    "pages": [
     {
-     "text": "        headers = {}\n        inject(headers)                      # いまのトレースの番号を、traceparent に書く\n        result = []                          # 届けば None、だめなら理由が入る\n        producer.produce(\"orders-live\", key=str(order.order_id), value=json.dumps(body),\n                         headers=list(headers.items()), on_delivery=lambda e, m: result.append(e))\n        # 届いたヘッダーのトレースの、続きとして記録する\n        with tracer.start_as_current_span(\"gmv-live process\", context=extrac\n            row = json.loads(message.value())\nio.opentelemetry.context.Context parent = Telemetry.get().getPropagators().getText\n        .extract(io.opentelemetry.context.Context.root(), headers, GETTER);\nSpan span = tracer.spanBuilder(\"orders-live process\").setParent(parent)\n        .setSpanKind(SpanKind.CONSUMER).startSpan();\n    Map<String, byte[]> next = new HashMap<>();\n    Telemetry.get().getPropagators().getTextMapPropagator().inject(parent.with(spa\n            (h, k, v) -> h.put(k, v.getBytes(StandardCharsets.UTF_8)));"
+     "text": "        headers = {}\n        inject(headers)                      # いまのトレースの番号を、traceparent に書く\n        loop = asyncio.get_running_loop()\n        done = loop.create_future()          # この注文が届けば None、だめなら理由が入る\n        producer.produce(\"orders-live\", key=str(order.order_id), value=json.dumps(body),\n                         headers=list(headers.items()), on_delivery=lambda e, m: loop.call_soon_threadsafe(done.set_result, e))\n        # 届いたヘッダーのトレースの、続きとして記録する\n        with tracer.start_as_current_span(\"gmv-live process\", context=extrac\n            row = json.loads(message.value())\nio.opentelemetry.context.Context parent = Telemetry.get().getPropagators().getText\n        .extract(io.opentelemetry.context.Context.root(), headers, GETTER);\nSpan span = tracer.spanBuilder(\"orders-live process\").setParent(parent)\n        .setSpanKind(SpanKind.CONSUMER).startSpan();\n    Map<String, byte[]> next = new HashMap<>();\n    Telemetry.get().getPropagators().getTextMapPropagator().inject(parent.with(spa\n            (h, k, v) -> h.put(k, v.getBytes(StandardCharsets.UTF_8)));"
     }
    ]
   },

@@ -37,9 +37,12 @@ spec:
   strategy: {type: Recreate}
   selector: {matchLabels: {app: pager}}
   template:
-    metadata: {labels: {app: pager}}
+    metadata: {labels: {app: pager, role: watcher}}
     spec:
       affinity:        # 知らせの受け口と、見張る相手を、同じノードに置かない
+        podAffinity:     # 見張る側の三つは、一つのノードに集める。散らばると、受付の行き先がなくなる
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - {topologyKey: kubernetes.io/hostname, namespaces: [shop, monitoring], labelSelector: {matchLabels: {role: watcher}}}
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             - {topologyKey: kubernetes.io/hostname, labelSelector: {matchLabels: {app: shop}}}
@@ -58,9 +61,12 @@ spec:
   strategy: {type: Recreate}
   selector: {matchLabels: {app: buyer}}
   template:
-    metadata: {labels: {app: buyer}}
+    metadata: {labels: {app: buyer, role: watcher}}
     spec:
       affinity:        # 客は、受付と別の場所にいる
+        podAffinity:     # 見張る側の三つは、一つのノードに集める。散らばると、受付の行き先がなくなる
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - {topologyKey: kubernetes.io/hostname, namespaces: [shop, monitoring], labelSelector: {matchLabels: {role: watcher}}}
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             - {topologyKey: kubernetes.io/hostname, labelSelector: {matchLabels: {app: shop}}}

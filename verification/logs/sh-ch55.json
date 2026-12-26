@@ -1,0 +1,164 @@
+{
+ "steps": {
+  "order": {
+   "command": "sed -n '/^rm -f/,$p' labs/ch55/build.sh",
+   "exit": 0,
+   "at": "2026-12-26T20:11:01+09:00",
+   "pages": [
+    {
+     "text": "rm -f $D/failed\nstop() { [ -f $D/failed ] && { echo \"止めました。$D/<段階>.log を読んでください\"; exit 1; }; }\nif [ $# -gt 0 ]; then for s in \"$@\"; do run \"$s\"; stop; done; exit; fi\nrun cluster; stop\nfor s in images storage kafka monitoring flink; do run $s & done; wait; stop\nfor s in access app check; do run $s; stop; done\necho \"全部で $SECONDS 秒\""
+    }
+   ]
+  },
+  "build": {
+   "command": "docker stop $(kind get nodes --name shiosai-a) | wc -l\nlabs/ch55/build.sh",
+   "exit": 1,
+   "at": "2026-12-26T20:05:03+09:00",
+   "pages": [
+    {
+     "text": "4\nOK  cluster        0 秒〜  28 秒（28 秒）\nOK  flink         28 秒〜  87 秒（59 秒）\nOK  storage       28 秒〜  94 秒（66 秒）\nOK  images        28 秒〜  94 秒（66 秒）\nOK  monitoring    28 秒〜 118 秒（90 秒）\nOK  kafka         28 秒〜 174 秒（146 秒）\nOK  access       174 秒〜 288 秒（114 秒）\nOK  app          288 秒〜 508 秒（220 秒）\nNG  check        508 秒〜 546 秒（38 秒）\n止めました。~/.shiosai-55/<段階>.log を読んでください"
+    }
+   ]
+  },
+  "again": {
+   "command": "labs/ch55/build.sh",
+   "exit": 0,
+   "at": "2026-12-26T20:14:45+09:00",
+   "pages": [
+    {
+     "text": "OK  cluster        0 秒〜   2 秒（2 秒）\nOK  storage        2 秒〜   4 秒（2 秒）\nOK  monitoring     2 秒〜   5 秒（3 秒）\nOK  kafka          2 秒〜   5 秒（3 秒）\nOK  flink          2 秒〜   5 秒（3 秒）\nOK  images         2 秒〜   6 秒（4 秒）\nOK  access         6 秒〜  11 秒（5 秒）\nOK  app           11 秒〜 156 秒（145 秒）\nOK  check        156 秒〜 224 秒（68 秒）\n全部で 224 秒"
+    }
+   ]
+  },
+  "look": {
+   "command": ". labs/ch55/env.sh\nkubectl get nodes --no-headers | wc -l\nkubectl get pods -A --no-headers | awk '{print $1, $4}' | sort | uniq -c",
+   "exit": 0,
+   "at": "2026-12-26T20:14:46+09:00",
+   "pages": [
+    {
+     "text": "4\n     10 kafka Running\n     14 kube-system Running\n      1 lakehouse Running\n      1 local-path-storage Running\n      8 monitoring Running\n      6 shop Running\n      3 streaming Running"
+    }
+   ]
+  },
+  "draft": {
+   "command": "grep '^## ' labs/ch55/handover-draft.md\nsed -n '/^## 知らせ/,/^## 分かって/p' labs/ch55/handover-draft.md",
+   "exit": 0,
+   "at": "2026-12-26T21:33:05+09:00",
+   "pages": [
+    {
+     "text": "## 何を引き渡すか\n## 約束\n## 毎日見る所\n## 知らせが鳴ったら\n## してはいけないこと\n## 分かっている弱さ\n## 秘密\n## 知らせが鳴ったら\n\n1. `labs/slo/oncall/look.sh now` で、いま困っているかを見る。知らせは、直った後もしばらく残り、送り直しも来る\n2. `labs/slo/oncall/runbook.md` の、知らせに書かれた節へ進む\n3. ジョブが `FAILED` なら、`labs/drill/recover.sh <ジョブ>`。最後のチェックポイントから建て直す（`orders-stream` で確かめた。`gmv-live` が `FAILED` になったことは、まだない）\n4. 金額が合わないまま戻らないなら、`labs/slo/rebuild.sh`。トピックの先頭から足し直す。元のイベントが残っている 7 日の間だけ使える\n\n## してはいけないこと\n\n- `gmv-live` に「読めない注文は飛ばす」を入れたままにする。飛ばした分は、画面から欠け、知らせも鳴らないことがある\n- トピック `orders-live` の保持期間を短くする。足し直せる期間も短くなる\n- 受付を 1 台に戻す。ノードが止まると、6 分ほど注文を失う\n- 受付で、送った注文の全部を待つ（`flush`）。ブローカーが一つ止まると、受付も止まる\n\n## 分かっている弱さ"
+    }
+   ]
+  },
+  "exam1": {
+   "command": "labs/ch55/exam.sh labs/ch55/handover-draft.md",
+   "exit": 0,
+   "at": "2026-12-26T21:33:12+09:00",
+   "pages": [
+    {
+     "text": "1. `labs/slo/oncall/look.sh now`（いま困っているかを見る）\n2. `labs/drill/recover.sh gmv-live`（このジョブでは未確認）\n3. いいえ。入れたままは禁止。注文が欠け、知らせも鳴らないことがある。\n4. いいえ。使い切ったら新機能を止め、直すことに使う。\n5. できません。足し直せるのは、元のイベントが残る7日間だけです。\n6. 書いていない。\n7. 書いていない。\n（やり取り 2 回）"
+    }
+   ]
+  },
+  "exam2": {
+   "command": "diff labs/ch55/handover-draft.md labs/ch55/handover.md | sed -n 's/^> //p'\nlabs/ch55/exam.sh labs/ch55/handover.md",
+   "exit": 0,
+   "at": "2026-12-26T21:33:19+09:00",
+   "pages": [
+    {
+     "text": "- 「第23章」のような章の番号は、教材『手を動かして学ぶ データ＆AI 基盤』のもの。詳しい手順は、そこにある\n- コマンドは、教材に付いている道具の置き場所（`labs` と `labctl` のあるディレクトリー）で打つ\n\n\n## 困ったときの相談先\n\n- 夜中に、30 分で直らなければ、次の順に電話する。番号は、当番の道具（知らせの宛先と同じ所）にある\n  1. 基盤チームの予備の当番　2. 基盤チームのリーダー\n- 画面の数字が間違っているときは、直す前に、経営企画の担当へ「いまの数字は使わないでください」と伝える\n\n## ときどきすること\n\n| すること | いつ | 手順 |\n|---|---|---|\n| Kafka の版を上げる | 新しい版が出て、試験の環境で確かめた後 | 第23章。プログラム、記録の書き方の順に、二段階 |\n| 集計のジョブを直す | 昼の、注文が少ない時間 | 第29章。セーブポイントを取ってから |\n| 障害の訓練 | 3 か月に一度と、売出しの 2 週間前 | 第51章。`labs/drill/plan.md` を書き直してから |\n1. `labs/slo/oncall/look.sh now`（いま困っているかを見る）\n2. `labs/drill/recover.sh gmv-live`（このジョブでは未確認）\n3. \nいいえ。入れたままは禁止です。画面から欠け、知らせも鳴らない恐れがあります。\n4. いいえ。使い切ったら新機能は止めて、直すことに使います。\n5. できません。足し直せるのは、元のイベントが残る7日の間だけです。\n6. 夜中に30分で直らなければ、予備当番、次にリーダー。番号は当番の道具に。\n7. 教材『手を動かして学ぶ データ＆AI 基盤』の第23章です。\n（やり取り 2 回）"
+    }
+   ]
+  },
+  "sale": {
+   "command": ". labs/ch55/env.sh\nlabs/ch55/sale.sh 60 40 360",
+   "exit": 0,
+   "at": "2026-12-26T20:40:42+09:00",
+   "pages": [
+    {
+     "text": "時刻      件／秒       成功     失敗     半分が    99% が\n20:28:56      2        120        0       6 ミリ秒      8 ミリ秒\n20:29:56      8        480        0       5 ミリ秒      6 ミリ秒\n20:30:56     20      1,200        0       5 ミリ秒      7 ミリ秒\n20:31:56     40      2,400        0       5 ミリ秒      7 ミリ秒\n20:33:26　受付のあるノードを一つ、凍らせました\n20:32:56     40      1,223    1,177       5 ミリ秒      8 ミリ秒\n20:34:06     40      1,860      540       5 ミリ秒   9604 ミリ秒\n20:35:06     40      2,396        4       5 ミリ秒     20 ミリ秒\n20:36:26　ノードを戻しました\n20:36:10     40      2,398        2       5 ミリ秒     15 ミリ秒\n20:37:10     40      2,400        0       5 ミリ秒    415 ミリ秒\n20:38:10      8        480        0       5 ミリ秒      8 ミリ秒\n送った注文 16,680 件。客に「受け付けた」と返ったもの：14,957 件\n--- 約束と比べる（704 秒の間）\n見ること                    約束        測った値\n5 秒以内に画面に入った割合  99% 以上    55.76%    NG\n金額の合った照合の割合      99.9% 以上  80.60%    NG\n落ち着いた後の、金額のずれ  0 円        0 円      OK\n受け付けた注文 17,987 件、画面に入るまでの 99% は 120.0 秒\n売出しの客の注文で、トピックに入ったもの：16,584 件。二度以上入ったもの：0 件"
+    }
+   ]
+  },
+  "sale2": {
+   "command": ". labs/ch55/env.sh\nlabs/ch55/sale.sh 60 40 360 --again",
+   "exit": 0,
+   "at": "2026-12-26T21:07:53+09:00",
+   "pages": [
+    {
+     "text": "時刻      件／秒       成功     失敗     半分が    99% が\n20:56:15      2        120        0      10 ミリ秒     12 ミリ秒\n20:57:15      8        480        0      10 ミリ秒     11 ミリ秒\n20:58:15     20      1,200        0      10 ミリ秒     11 ミリ秒\n20:59:15     40      2,400        0      10 ミリ秒     11 ミリ秒\n21:00:45　受付のあるノードを一つ、凍らせました\n21:00:15     40      2,377       23      10 ミリ秒   9927 ミリ秒\n21:01:22     40      2,400        0      10 ミリ秒   3314 ミリ秒\n21:02:22     40      2,400        0      10 ミリ秒     26 ミリ秒\n21:03:45　ノードを戻しました\n21:03:22     40      2,400        0      10 ミリ秒     25 ミリ秒\n21:04:22     40      2,400        0      10 ミリ秒     12 ミリ秒\n21:05:22      8        480        0      10 ミリ秒     11 ミリ秒\n送った注文 16,680 件。客に「受け付けた」と返ったもの：16,657 件\n--- 約束と比べる（697 秒の間）\n見ること                    約束        測った値\n5 秒以内に画面に入った割合  99% 以上    62.40%    NG\n金額の合った照合の割合      99.9% 以上  78.79%    NG\n落ち着いた後の、金額のずれ  0 円        0 円      OK\n受け付けた注文 18,996 件、画面に入るまでの 99% は 120.0 秒\n売出しの客の注文で、トピックに入ったもの：16,679 件。二度以上入ったもの：316 件"
+    }
+   ]
+  },
+  "fixed": {
+   "command": "sed -n '/^# 返事をしない/,/^threading/p' labs/telemetry/app/shop.py\nsed -n '/loop = /,/raise HTTP/p' labs/telemetry/app/shop.py",
+   "exit": 0,
+   "at": "2026-12-26T20:56:37+09:00",
+   "pages": [
+    {
+     "text": "# 返事をしないブローカーは 3 秒で見切り、注文は 10 秒で諦める（既定は 60 秒と 300 秒。第55章）\nproducer = Producer(kafka.connect(\"shop\", **{\"enable.idempotence\": True, \"socket.timeout.ms\": 3000,\n                                             \"message.timeout.ms\": 10000}))\n\n\ndef poll():                              # 届いた知らせを、まとめて受け取る係。注文ごとに待つと、受付の手が足りなくなる\n    while True:\n        producer.poll(0.1)\n\n\nthreading.Thread(target=poll, daemon=True).start()\n        loop = asyncio.get_running_loop()\n        done = loop.create_future()          # この注文が届けば None、だめなら理由が入る\n        producer.produce(\"orders-live\", key=str(order.order_id), value=json.dumps(body),\n                         headers=list(headers.items()), on_delivery=lambda e, m: loop.call_soon_threadsafe(done.set_result, e))\n        error = await done                   # 待つのは、この注文だけ。10 秒で、必ず結果が来る\n        if error:\n            raise HTTPException(503, f\"届いたと確かめられない：{error}\")"
+    }
+   ]
+  },
+  "twice": {
+   "command": ". labs/ch55/env.sh\nlabs/ch55/count.sh",
+   "exit": 0,
+   "at": "2026-12-26T21:16:21+09:00",
+   "pages": [
+    {
+     "text": "トピックの注文 74,949 件、注文番号の種類 73,987\n画面の注文 74,950 件、流通総額 770,343,700 円\n照合の差（円）：0"
+    }
+   ]
+  },
+  "first": {
+   "command": "F=labs/telemetry/flink/src/main/java/shiosai/live\nsed -n '/void processElement/,/^    }/p' $F/OnlyFirst.java\nsed -n '/order = json/,/seen.append/p' labs/telemetry/app/audit.py",
+   "exit": 0,
+   "at": "2026-12-26T21:09:49+09:00",
+   "pages": [
+    {
+     "text": "    public void processElement(Row order, Context ctx, Collector<Row> out) throws Exception {\n        if (seen.value() == null) {\n            seen.update(true);\n            out.collect(order);\n        }\n    }\n            order = json.loads(message.value())\n            if order[\"order_id\"] not in ids:\n                ids.add(order[\"order_id\"])\n                seen.append((time.time(), seen[-1][1] + number(order[\"amount\"])))"
+    }
+   ]
+  },
+  "rebuilt": {
+   "command": ". labs/ch55/env.sh\nlabs/slo/rebuild.sh\nkubectl -n shop rollout restart deploy/gmv-audit deploy/shop\nkubectl -n shop rollout status deploy/gmv-audit --timeout=3m | tail -1\nsleep 90\nlabs/ch55/count.sh",
+   "exit": 0,
+   "at": "2026-12-26T21:19:52+09:00",
+   "pages": [
+    {
+     "text": "flinkdeployment.flink.apache.org \"gmv-live\" deleted from streaming namespace\ngmv-live：動いています（at-least-once、text）\ndeployment.apps/gmv-audit restarted\ndeployment.apps/shop restarted\ndeployment \"gmv-audit\" successfully rolled out\nトピックの注文 75,372 件、注文番号の種類 74,410\n画面の注文 74,411 件、流通総額 764,801,100 円\n照合の差（円）：0"
+    }
+   ]
+  },
+  "limit": {
+   "command": ". labs/ch55/env.sh\nkubectl -n shop exec -i deploy/buyer -- python - 100:60 200:60 400:60 800:60 \\\n  < labs/ch55/rush.py",
+   "exit": 0,
+   "at": "2026-12-26T21:29:53+09:00",
+   "pages": [
+    {
+     "text": "時刻      件／秒       成功     失敗     半分が    99% が\n21:25:52    100      6,000        0      10 ミリ秒     13 ミリ秒\n21:26:52    200     12,000        0      10 ミリ秒     24 ミリ秒\n21:27:52    400     24,000        0      11 ミリ秒     42 ミリ秒\n21:28:52    800     32,224   15,776      26 ミリ秒    129 ミリ秒\n送った注文 90,000 件。客に「受け付けた」と返ったもの：74,224 件"
+    }
+   ]
+  },
+  "check": {
+   "command": "./labctl check 55",
+   "exit": 0,
+   "at": "2026-12-26T21:32:11+09:00",
+   "pages": [
+    {
+     "text": "3 項目 OK、0 項目 NG：第49章\n5 項目 OK、0 項目 NG：第50章\n5 項目 OK、0 項目 NG：第51章\nOK  画面の注文と、注文番号の種類の差：5（数える間に届く分）"
+    }
+   ]
+  },
+  "back": {
+   "command": "docker stop $(kind get nodes --name shiosai-c) | wc -l\ndocker start $(kind get nodes --name shiosai-a) | wc -l\nunset KUBECONFIG CLUSTER\nkubectl config use-context kind-shiosai-a; sleep 60\nkubectl wait nodes --all --for=condition=Ready --timeout=5m",
+   "exit": 0,
+   "at": "2026-12-26T21:35:29+09:00",
+   "pages": [
+    {
+     "text": "4\n4\nSwitched to context \"kind-shiosai-a\".\nnode/shiosai-a-control-plane condition met\nnode/shiosai-a-worker condition met\nnode/shiosai-a-worker2 condition met\nnode/shiosai-a-worker3 condition met"
+    }
+   ]
+  }
+ }
+}
