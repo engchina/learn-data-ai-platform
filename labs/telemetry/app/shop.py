@@ -37,12 +37,12 @@ def accept(order: Order):
                                                   "shiosai.order_id": order.order_id}):
         headers = {}
         inject(headers)                      # いまのトレースの番号を、traceparent に書く
-        failed = []
+        result = []                          # 届けば None、だめなら理由が入る
         producer.produce("orders-live", key=str(order.order_id), value=json.dumps(body),
-                         headers=list(headers.items()), on_delivery=lambda e, m: e and failed.append(e))
+                         headers=list(headers.items()), on_delivery=lambda e, m: result.append(e))
         producer.flush(10)
-        if failed:
-            raise RuntimeError(str(failed[0]))
+        if result != [None]:                 # 10 秒待っても空なら、届いたかどうか分からない
+            raise RuntimeError(str(result or "10 秒以内に、届いたと確かめられない"))
     orders.add(1, {k: str(getattr(order, k)) for k in LABELS})
     log.info("注文 %d を受け付けました（%d 円）", order.order_id, order.amount)
     return {"order_id": order.order_id}

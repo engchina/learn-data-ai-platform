@@ -19,6 +19,7 @@ checks = meter.create_counter("shiosai.gmv.checks", description="照合の回数
 drift = meter.create_gauge("shiosai.gmv.drift", unit="{JPY}", description="画面の金額 − 受け付けた金額")
 WAIT, EVERY = 30, 5             # 画面に出るのを待つ秒数、照合の間隔
 seen = deque([(0.0, 0)])        # （いつ、そこまでの合計）
+start = {"at": float("inf")}   # 先頭から足し始めた時刻。担当になるまでは、比べない
 
 
 def number(value):
@@ -26,10 +27,17 @@ def number(value):
     return int(str(value).replace(",", ""))
 
 
+def again(consumer, parts):
+    """担当になるたびに、先頭から足し直す。前の合計を残したままだと、二重に数える"""
+    seen.append((0.0, 0))
+    start["at"] = time.time()
+    consumer.assign([type(p)(p.topic, p.partition, 0) for p in parts])
+
+
 def add():
     consumer = Consumer(kafka.connect("gmv-audit", **{"group.id": "gmv-audit", "auto.offset.reset": "earliest",
                                                       "enable.auto.commit": False}))
-    consumer.subscribe(["orders-live"], on_assign=lambda c, ps: c.assign([type(p)(p.topic, p.partition, 0) for p in ps]))
+    consumer.subscribe(["orders-live"], on_assign=again)
     while True:
         message = consumer.poll(1)
         if message and not message.error():
@@ -37,9 +45,10 @@ def add():
 
 
 def compare():
-    time.sleep(WAIT)
     while True:
         time.sleep(EVERY)
+        if time.time() - start["at"] < WAIT:
+            continue                    # 足し直している間は、比べない
         try:
             shown = json.load(urllib.request.urlopen("http://gmv-view:8000/gmv", timeout=3))["gmv"]
         except OSError:
