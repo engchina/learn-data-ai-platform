@@ -5,7 +5,7 @@
     python3 labs/ch46/quality.py --rules rules-2.md --few
         決まりの文を差し替え、書いてほしくない項目（価格など）は、渡さない
     python3 labs/ch46/quality.py --rules rules-2.md --few --guard
-        食品の一文はプログラムが足し、決まりを破った文は、3 回まで書き直させる
+        食品の一文はプログラムが足し、決まりを破った文は書き直させ、一件につき 3 回まで書かせる
 """
 import argparse
 import http.client

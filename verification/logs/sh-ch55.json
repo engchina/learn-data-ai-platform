@@ -23,10 +23,10 @@
   "again": {
    "command": "labs/ch55/build.sh",
    "exit": 0,
-   "at": "2026-12-26T20:14:45+09:00",
+   "at": "2026-12-26T23:29:17+09:00",
    "pages": [
     {
-     "text": "OK  cluster        0 秒〜   2 秒（2 秒）\nOK  storage        2 秒〜   4 秒（2 秒）\nOK  monitoring     2 秒〜   5 秒（3 秒）\nOK  kafka          2 秒〜   5 秒（3 秒）\nOK  flink          2 秒〜   5 秒（3 秒）\nOK  images         2 秒〜   6 秒（4 秒）\nOK  access         6 秒〜  11 秒（5 秒）\nOK  app           11 秒〜 156 秒（145 秒）\nOK  check        156 秒〜 224 秒（68 秒）\n全部で 224 秒"
+     "text": "OK  cluster        0 秒〜   3 秒（3 秒）\nOK  images         3 秒〜   8 秒（5 秒）\nOK  storage        3 秒〜  10 秒（7 秒）\nOK  flink          3 秒〜  10 秒（7 秒）\nOK  monitoring     3 秒〜  14 秒（11 秒）\nOK  kafka          3 秒〜  29 秒（26 秒）\nOK  access        29 秒〜  35 秒（6 秒）\nOK  app           35 秒〜 205 秒（170 秒）\nOK  check        205 秒〜 274 秒（69 秒）\n全部で 274 秒"
     }
    ]
   },

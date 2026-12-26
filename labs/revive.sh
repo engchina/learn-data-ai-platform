@@ -2,8 +2,9 @@
 # 止めていた shiosai-a を起動する。inotify の上限が 128 の端末では、全部の Pod が一度に起きると、通信の部品
 # kube-proxy が上限に当たって起動できない。ほかの Pod を一度止め、kube-proxy を先に起動してから、もとの数に戻す
 #   revive.sh          動かしていないときは、起動する。動いているときは、調子の悪い kube-proxy だけを直す
-K="kubectl --context kind-shiosai-a"; keep=~/.shiosai-revive
-docker start $(kind get nodes --name shiosai-a) >/dev/null
+# 第55章の shiosai-c は、labs/ch55/env.sh を読み込んでから動かす（CLUSTER と KUBECONFIG が入る）
+CLUSTER=${CLUSTER:-shiosai-a}; K="kubectl --context kind-shiosai-a"; keep=~/.shiosai-revive-$CLUSTER
+docker start $(kind get nodes --name $CLUSTER) >/dev/null
 until $K get nodes >/dev/null 2>&1; do sleep 3; done
 $K wait nodes --all --for=condition=Ready --timeout=5m >/dev/null
 bad() { $K -n kube-system get pods -l k8s-app=kube-proxy --no-headers | awk '$2 != "1/1" {print $1}'; }

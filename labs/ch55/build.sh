@@ -54,7 +54,9 @@ access() {      # 利用者と権限、秘密の受け渡し（第19・20・25�
   labs/lakehouse/copy-secret.sh rustfs-flink streaming; labs/lakehouse/copy-secret.sh flink streaming kafka
 }
 app() {         # 受付、集計、画面、約束と知らせ（第49〜51章）
-  labs/telemetry/up.sh && labs/telemetry/flink/apply.sh at-least-once && labs/slo/up.sh && $K apply -f labs/slo/diagnose.yaml
+  # && でつなぐと set -e が効かないので、一行ずつ書く
+  labs/telemetry/up.sh; labs/telemetry/flink/apply.sh at-least-once
+  labs/slo/up.sh; $K apply -f labs/slo/diagnose.yaml
   $K -n shop patch deploy shop --patch-file labs/drill/shop-2.yaml
   python3 labs/slo/rules.py --orders | $K -n monitoring create configmap prometheus-rules --from-file=slo.yml=/dev/stdin --dry-run=client -o yaml | $K apply -f -
   $K -n monitoring rollout restart deploy/prometheus
