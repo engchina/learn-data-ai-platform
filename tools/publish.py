@@ -34,7 +34,7 @@ PARTS = [("基盤づくりの土台を用意する", "01-foundation"),
 PART_NOTES = [
     "自分の端末に演習の環境を作り、架空の EC「しおさいマーケット」のデータと、AI コーディングエージェントに仕事を渡す型を用意します。",
     "HDFS・YARN・Spark のクラスターを組み、二重化、資源の配分、遅いジョブの原因調査、無停止の増減と更新を行います。",
-    "Iceberg の表とカタログを作り、Spark を Kubernetes と YuniKorn で動かし、HDFS の表を止めずに移します。",
+    "Iceberg の表を作り、S3 互換のストレージ RustFS に置いて、Polaris のカタログで共有します。Spark を Kubernetes と YuniKorn で動かし、HDFS の表を止めずに移します。",
     "Strimzi で Kafka を建て、パーティションの設計、障害、性能、無停止の拡張、クラスター間の複製を扱います。",
     "Flink のジョブを Kubernetes で動かし、状態とチェックポイントを調整し、Kafka からレイクハウスへ正確に一度だけ書きます。",
     "Airflow を Kubernetes に建て、DAG と独自のオペレーターを書き、スケジューラーの性能を測り、ソースを読んで改造します。",
